@@ -830,6 +830,10 @@ function renderManutDetail() {
   if (m.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(m.obra_local) + "</dd>";
   if (m["responsáveis"]) html += "<dt>Responsáveis</dt><dd>" + esc(m["responsáveis"]) + "</dd>";
   if (m.data_prevista) html += "<dt>Data prevista</dt><dd>" + fmtDval(m.data_prevista) + "</dd>";
+  if (m.equipamento_parado) {
+    html += "<dt>Equipamento parado</dt><dd>" + esc(m.equipamento_parado) + "</dd>";
+    if (m.equipamento_parado === "Sim" && m.data_parada) html += "<dt>Parada em</dt><dd>" + fmtDTval(m.data_parada) + "</dd>";
+  }
   html += "</dl></div>";
 
   /* Execução: Nº da OS, início e término — qualquer usuário logado preenche
@@ -1134,7 +1138,7 @@ function wireRespField(md, chipsId) {
 function openManutForm(m) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var editando = !!m;
-  m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "" };
+  m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "", equipamento_parado: "", data_parada: "" };
   var respSel = (m["responsáveis"] || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   var tipoOpts = TIPOS.map(function (t) { return '<option value="' + t + '"' + (m.tipo === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
   var stOpts = STATUS.map(function (t) { return '<option value="' + t + '"' + (m.status === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
@@ -1147,11 +1151,25 @@ function openManutForm(m) {
     '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
     '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div>" + respAddLineHTML() + "</div>" +
     '<div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
+    '<div id="fCorretivaWrap" class="' + (m.tipo === "Corretiva" ? "" : "hidden") + '">' +
+    '<div class="field"><label for="fParado">Equipamento parado?</label><select id="fParado"><option value="Não"' + (m.equipamento_parado !== "Sim" ? " selected" : "") + '>Não</option><option value="Sim"' + (m.equipamento_parado === "Sim" ? " selected" : "") + '>Sim</option></select></div>' +
+    '<div class="field' + (m.equipamento_parado === "Sim" ? "" : " hidden") + '" id="fParadaWrap"><label for="fParada">Data e hora da parada</label><input id="fParada" type="datetime-local" value="' + toDTInput(parseDT(m.data_parada)) + '"></div>' +
+    "</div>" +
     '<p style="font-size:13.5px;color:var(--ink-3)">Nº da OS, início e término ficam na seção Execução do detalhe da manutenção. Preventiva com término preenchido entra na aba Preventivas, com a próxima para 30 dias depois.</p>' +
     '<div class="foot"><button class="btn ghost" id="fCancel">Cancelar</button><button class="btn primary" id="fSave">' + (editando ? "Salvar" : "Criar manutenção") + "</button></div>"
   );
   wireRespField(md, "fResp");
   wireObraAutoFill(md, "fEquip", "fObra");
+  /* Equipamento parado / data da parada: só aparecem quando o tipo é Corretiva;
+     a data e hora da parada só aparece quando a resposta é Sim. */
+  var fTipoSel = $("#fTipo", md), fParadoSel = $("#fParado", md);
+  function syncParado() {
+    $("#fCorretivaWrap", md).classList.toggle("hidden", fTipoSel.value !== "Corretiva");
+    $("#fParadaWrap", md).classList.toggle("hidden", fParadoSel.value !== "Sim");
+  }
+  fTipoSel.addEventListener("change", syncParado);
+  fParadoSel.addEventListener("change", syncParado);
+  syncParado();
   $("#fCancel", md).addEventListener("click", closeModal);
   $("#fSave", md).addEventListener("click", function () {
     var servico = $("#fServico", md).value.trim();
@@ -1167,6 +1185,12 @@ function openManutForm(m) {
       "responsáveis": resp.join(", "),
       data_prevista: fromInput($("#fPrevista", md).value, false)
     };
+    /* Só corretiva envia equipamento_parado / data_parada; a data só vai quando
+       a resposta é Sim (formato dd/MM/yyyy HH:mm, igual a começou_em). */
+    if (fields.tipo === "Corretiva") {
+      fields.equipamento_parado = $("#fParado", md).value;
+      fields.data_parada = fields.equipamento_parado === "Sim" ? fromInput($("#fParada", md).value, true) : "";
+    }
     var btn = $("#fSave", md);
     btn.disabled = true; btn.textContent = "Salvando…";
     var p;
@@ -1403,6 +1427,10 @@ function openWhats(m) {
   if (m.obra_local) lines.push("Obra/Local: " + m.obra_local);
   if (m.status) lines.push("Status: " + m.status);
   if (m.data_prevista) lines.push("Data prevista: " + fmtDval(m.data_prevista));
+  if (m.equipamento_parado) {
+    lines.push("Equipamento parado: " + m.equipamento_parado);
+    if (m.equipamento_parado === "Sim" && m.data_parada) lines.push("Parada em: " + fmtDTval(m.data_parada));
+  }
   if (m["número_os"]) lines.push("Nº da OS: " + m["número_os"]);
   if (m["responsáveis"]) lines.push("Responsáveis: " + m["responsáveis"]);
   if (m["começou_em"]) lines.push("Começou em: " + fmtDTval(m["começou_em"]));
