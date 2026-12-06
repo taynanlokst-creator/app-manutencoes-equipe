@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Manutenções — Equipe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f2f3f5;
+    --surface:#ffffff;
+    --surface-2:#e9ebee;
+    --ink:#1c2126;
+    --ink-2:#4c565f;
+    --ink-3:#7d8791;
+    --line:#d8dce1;
+    --accent:#e85d04;
+    --accent-ink:#ffffff;
+    --accent-soft:#fdeee2;
+    --ok:#1e7d46;
+    --ok-soft:#e2f2e8;
+    --warn:#9a6a00;
+    --warn-soft:#fdf3d7;
+    --danger:#b3261e;
+    --danger-soft:#fbe7e5;
+    --info:#175cd3;
+    --info-soft:#e5eefc;
+    --shadow:0 10px 30px rgba(20,26,32,.16);
+    --radius:10px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#14171a;
+      --surface:#1f2429;
+      --surface-2:#2a3036;
+      --ink:#eef1f4;
+      --ink-2:#b7c0c9;
+      --ink-3:#8a95a0;
+      --line:#363e46;
+      --accent:#f4741f;
+      --accent-soft:#3a2413;
+      --ok:#4cc07c;
+      --ok-soft:#173527;
+      --warn:#e3b341;
+      --warn-soft:#38300f;
+      --danger:#f08a83;
+      --danger-soft:#3d1d1a;
+      --info:#7aa7f0;
+      --info-soft:#1c2c47;
+      --shadow:0 10px 30px rgba(0,0,0,.5);
+    }
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:"Barlow",system-ui,sans-serif;
+    background:var(--bg);color:var(--ink);
+    font-size:16px;line-height:1.45;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  h1,h2,h3,.cond{font-family:"Barlow Semi Condensed","Barlow",sans-serif}
+  button{font:inherit;cursor:pointer}
+  input,select,textarea{font:inherit;color:var(--ink)}
+  .hidden{display:none !important}
+
+  /* ---------- Login ---------- */
+  #loginView{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .login-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px 22px;width:100%;max-width:400px;box-shadow:var(--shadow)}
+  .login-card .mark{width:52px;height:52px;border-radius:12px;background:var(--accent);display:flex;align-items:center;justify-content:center;margin-bottom:16px}
+  .login-card .mark svg{width:30px;height:30px;stroke:#fff}
+  .login-card h1{font-size:28px;font-weight:700;letter-spacing:.2px;line-height:1.1}
+  .login-card p.sub{color:var(--ink-2);margin:6px 0 20px;font-size:15px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;font-weight:600;color:var(--ink-2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.4px}
+  .field input,.field select,.field textarea{
+    width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;
+    background:var(--surface);min-height:46px;
+  }
+  .field textarea{min-height:90px;resize:vertical}
+  .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .login-err{background:var(--danger-soft);color:var(--danger);border-radius:8px;padding:10px 12px;font-size:14px;margin-bottom:14px;font-weight:500}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border:none;border-radius:8px;padding:0 18px;min-height:46px;
+    font-weight:600;font-size:16px;background:var(--surface-2);color:var(--ink);
+  }
+  .btn.primary{background:var(--accent);color:var(--accent-ink)}
+  .btn.ok{background:var(--ok);color:#fff}
+  .btn.ghost{background:transparent;border:1px solid var(--line)}
+  .btn.danger{background:var(--danger-soft);color:var(--danger)}
+  .btn.small{min-height:38px;padding:0 13px;font-size:14px;border-radius:7px}
+  .btn.block{width:100%}
+  .btn:disabled{opacity:.55;cursor:default}
+  .btn:active{transform:translateY(1px)}
+
+  /* ---------- App frame ---------- */
+  #appView{max-width:760px;margin:0 auto;padding:0 14px 90px}
+  .topbar{
+    position:sticky;top:0;z-index:30;background:var(--bg);
+    display:flex;align-items:center;gap:10px;padding:12px 2px 10px;
+  }
+  .topbar .who{flex:1;min-width:0}
+  .topbar .who .name{font-family:"Barlow Semi Condensed",sans-serif;font-size:21px;font-weight:700;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar .who .role{font-size:13px;color:var(--ink-3)}
+  .icon-btn{
+    width:44px;height:44px;border-radius:9px;border:1px solid var(--line);
+    background:var(--surface);display:flex;align-items:center;justify-content:center;flex:none;
+  }
+  .icon-btn svg{width:21px;height:21px;stroke:var(--ink-2)}
+  .icon-btn.spinning svg{animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .tabs{
+    position:sticky;top:68px;z-index:29;background:var(--bg);
+    display:flex;gap:6px;padding:4px 0 10px;overflow-x:auto;scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{
+    flex:1 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);
+    border-radius:999px;padding:9px 13px;font-weight:600;font-size:14.5px;min-height:40px;
+    display:inline-flex;align-items:center;gap:7px;justify-content:center;
+  }
+  .tab .n{background:var(--surface-2);color:var(--ink-2);border-radius:999px;font-size:12.5px;padding:1px 8px;font-weight:700}
+  .tab.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .tab.active .n{background:var(--accent);color:#fff}
+
+  .toolbar{display:flex;gap:8px;margin:2px 0 12px}
+  .toolbar .search{flex:1;position:relative;min-width:0}
+  .toolbar .search input{
+    width:100%;padding:10px 12px 10px 38px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:46px;
+  }
+  .toolbar .search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:19px;height:19px;stroke:var(--ink-3)}
+  .fab-add{min-height:46px;white-space:nowrap}
+
+  /* ---------- Cards ---------- */
+  .card{
+    background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+    padding:13px 14px;margin-bottom:9px;text-align:left;width:100%;display:block;color:var(--ink);
+  }
+  button.card:active{background:var(--surface-2)}
+  .card .row1{display:flex;align-items:flex-start;gap:8px}
+  .card .svc{font-family:"Barlow Semi Condensed",sans-serif;font-size:19px;font-weight:600;line-height:1.15;flex:1}
+  .card .meta{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:6px;color:var(--ink-2);font-size:14.5px}
+  .card .meta b{color:var(--ink);font-weight:600}
+  .card .prev-line{margin-top:7px;font-size:14px;color:var(--ink-2)}
+  .badge{
+    display:inline-flex;align-items:center;border-radius:5px;padding:2px 8px;
+    font-size:12.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;
+  }
+  .badge.tipo{background:var(--info-soft);color:var(--info)}
+  .badge.st-planejada{background:var(--surface-2);color:var(--ink-2)}
+  .badge.st-pendente{background:var(--warn-soft);color:var(--warn)}
+  .badge.st-andamento{background:var(--info-soft);color:var(--info)}
+  .badge.st-concluida{background:var(--ok-soft);color:var(--ok)}
+  .badge.origem{background:var(--surface-2);color:var(--ink-2);text-transform:none;letter-spacing:0;font-size:13px}
+  .badge.atraso{background:var(--danger-soft);color:var(--danger)}
+  .badge.hoje{background:var(--warn-soft);color:var(--warn)}
+  .next-prev{
+    margin-top:9px;background:var(--accent-soft);border-radius:7px;padding:8px 11px;
+    font-size:14.5px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap;
+  }
+  .next-prev .d{font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:17px;color:var(--accent)}
+  .next-prev.urgent{background:var(--danger-soft)}
+  .next-prev.urgent .d{color:var(--danger)}
+  .empty{
+    text-align:center;color:var(--ink-3);padding:38px 18px;border:1px dashed var(--line);
+    border-radius:var(--radius);font-size:15px;background:var(--surface);
+  }
+  .section-note{font-size:13.5px;color:var(--ink-3);margin:0 2px 10px}
+
+  /* ---------- Detail overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:50;background:var(--bg);
+    overflow-y:auto;overscroll-behavior:contain;
+  }
+  .overlay-inner{max-width:760px;margin:0 auto;padding:0 14px 60px}
+  .ov-head{
+    position:sticky;top:0;background:var(--bg);z-index:5;
+    display:flex;align-items:center;gap:10px;padding:12px 0 10px;
+  }
+  .ov-head h2{flex:1;font-size:23px;font-weight:700;line-height:1.1;min-width:0}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:15px 14px;margin-bottom:11px}
+  .panel h3{font-size:17px;font-weight:700;margin-bottom:10px;letter-spacing:.2px}
+  .kv{display:grid;grid-template-columns:118px 1fr;gap:5px 12px;font-size:15px}
+  .kv dt{color:var(--ink-3);font-weight:500}
+  .kv dd{font-weight:500;word-break:break-word}
+  .actions-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:11px}
+  .task-row,.item-row{
+    display:flex;align-items:center;gap:11px;padding:10px 0;border-top:1px solid var(--line);
+  }
+  .task-row:first-of-type,.item-row:first-of-type{border-top:none}
+  .task-check{
+    width:40px;height:40px;flex:none;border-radius:9px;border:2px solid var(--line);
+    background:var(--surface);display:flex;align-items:center;justify-content:center;padding:0;
+  }
+  .task-check svg{width:22px;height:22px;stroke:#fff;opacity:0}
+  .task-check.done{background:var(--ok);border-color:var(--ok)}
+  .task-check.done svg{opacity:1}
+  .task-txt{flex:1;min-width:0}
+  .task-txt .t{font-weight:500}
+  .task-txt .t.done{text-decoration:line-through;color:var(--ink-3)}
+  .task-txt .who{font-size:13px;color:var(--ink-3)}
+  .add-line{display:flex;gap:8px;margin-top:11px}
+  .add-line input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:44px;min-width:0}
+  .peca-row{padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+  .peca-row:first-of-type{border-top:none}
+  .peca-row .p{font-weight:600}
+  .peca-row .det{color:var(--ink-2);font-size:14px;margin-top:2px}
+
+  /* ---------- Modal ---------- */
+  .modal-back{
+    position:fixed;inset:0;z-index:60;background:rgba(10,14,18,.55);
+    display:flex;align-items:flex-end;justify-content:center;
+  }
+  @media (min-width:640px){.modal-back{align-items:center;padding:20px}}
+  .modal{
+    background:var(--surface);width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;
+    border-radius:14px 14px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+  @media (min-width:640px){.modal{border-radius:14px}}
+  .modal h2{font-size:23px;font-weight:700;margin-bottom:14px}
+  .modal .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:480px){.modal .row2{grid-template-columns:1fr}}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{
+    border:1px solid var(--line);background:var(--surface);border-radius:999px;
+    padding:8px 13px;font-size:14.5px;font-weight:500;min-height:40px;color:var(--ink);
+  }
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .modal .foot{display:flex;gap:8px;margin-top:16px}
+  .modal .foot .btn{flex:1}
+
+  /* ---------- Toast / status ---------- */
+  #toast{
+    position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+    background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:9px;font-weight:600;font-size:15px;
+    opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:92vw;text-align:center;box-shadow:var(--shadow);
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  #toast.err{background:var(--danger);color:#fff}
+  .loading-box{text-align:center;padding:52px 20px;color:var(--ink-3)}
+  .spinner{width:34px;height:34px;border:4px solid var(--line);border-top-color:var(--accent);border-radius:50%;margin:0 auto 14px;animation:spin .8s linear infinite}
+  @media (prefers-reduced-motion: reduce){
+    .spinner,.icon-btn.spinning svg{animation:none}
+    .btn:active{transform:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginView" class="hidden">
+  <form class="login-card" id="loginForm">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+    </div>
+    <h1>Manutenções da equipe</h1>
+    <p class="sub">Entre com seu nome e sua senha para acessar a base compartilhada.</p>
+    <div class="login-err hidden" id="loginErr"></div>
+    <div class="field">
+      <label for="loginNome">Nome</label>
+      <select id="loginNome" required>
+        <option value="">Selecione seu nome…</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="loginSenha">Senha</label>
+      <input type="password" id="loginSenha" autocomplete="current-password" required placeholder="Sua senha">
+    </div>
+    <button type="submit" class="btn primary block" id="loginBtn">Entrar</button>
+  </form>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="appView" class="hidden">
+  <div class="topbar">
+    <div class="who">
+      <div class="name" id="whoName">—</div>
+      <div class="role">Manutenções · base compartilhada</div>
+    </div>
+    <button class="icon-btn" id="refreshBtn" title="Atualizar" aria-label="Atualizar">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+    </button>
+    <button class="icon-btn" id="logoutBtn" title="Sair" aria-label="Sair">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+    </button>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="manutencoes">Manutenções <span class="n" id="nManut">0</span></button>
+    <button class="tab" data-tab="concluidas">Concluídas <span class="n" id="nConc">0</span></button>
+    <button class="tab" data-tab="pecas">Peças utilizadas <span class="n" id="nPecas">0</span></button>
+    <button class="tab" data-tab="preventivas">Preventivas <span class="n" id="nPrev">0</span></button>
+  </nav>
+
+  <div id="tabContent"></div>
+</div>
+
+<div id="overlayRoot"></div>
+<div id="modalRoot"></div>
+
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+var API = "https://script.google.com/macros/s/AKfycbwApMUCC4POucm8QD7L6GH0Pm1UVG9RjeOklB9wh6p75b-RWhQ0k0Z0Ah4F8bs1FogD5A/exec";
+var TEAM = ["Taynan","Alexsander das Dores","João Gabriel","Felix da Luz","Mateus Antônio","Lucio Torres","Bruno Souza"];
+var TIPOS = ["Corretiva","Preventiva","Mobilização"];
+var STATUS = ["Planejada","Pendente","Em andamento","Concluída"];
+
+var creds = null;
+try { creds = JSON.parse(localStorage.getItem("manut_equipe_login") || "null"); } catch (e) { creds = null; }
+
+var DB = { manutencoes: [], tarefas: [], pecas: [], preventivas: [], itens: [] };
+var currentTab = "manutencoes";
+var searchTerm = "";
+
+/* ---------------- helpers ---------------- */
+function $(sel, root) { return (root || document).querySelector(sel); }
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+function norm(s) {
+  return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+function parseDT(v) {
+  if (!v) return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  var s = String(v).trim();
+  var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+  var d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function fmtD(d) { return d ? pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() : ""; }
+function fmtDT(d) { return d ? fmtD(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) : ""; }
+function fmtDTval(v) { var d = parseDT(v); return d ? fmtDT(d) : (v ? String(v) : "—"); }
+function fmtDval(v) { var d = parseDT(v); return d ? fmtD(d) : (v ? String(v) : "—"); }
+function toDateInput(d) { return d ? d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) : ""; }
+function toDTInput(d) { return d ? toDateInput(d) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) : ""; }
+function fromInput(val, withTime) {
+  if (!val) return "";
+  var d = new Date(val);
+  if (isNaN(d)) return "";
+  return withTime ? fmtDT(d) : fmtD(d);
+}
+function nowStr() { return fmtDT(new Date()); }
+function tempoTotal(inicio, fim) {
+  var a = parseDT(inicio), b = parseDT(fim);
+  if (!a || !b || b < a) return "";
+  var mins = Math.round((b - a) / 60000);
+  var dias = Math.floor(mins / 1440), horas = Math.floor((mins % 1440) / 60), m = mins % 60;
+  var parts = [];
+  if (dias) parts.push(dias + "d");
+  if (horas) parts.push(horas + "h");
+  if (m || !parts.length) parts.push(m + "min");
+  return parts.join(" ");
+}
+function diasAte(d) {
+  if (!d) return null;
+  var hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  var alvo = new Date(d); alvo.setHours(0, 0, 0, 0);
+  return Math.round((alvo - hoje) / 86400000);
+}
+function toast(msg, isErr) {
+  var t = $("#toast");
+  t.textContent = msg;
+  t.className = isErr ? "show err" : "show";
+  clearTimeout(t._h);
+  t._h = setTimeout(function () { t.className = ""; }, 3200);
+}
+function uid() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
+    var r = Math.random() * 16 | 0, v = c === "x" ? r : (r & 0x3 | 0x8);
+    return v.toString(16);
+  });
+}
+
+/* ---------------- API ---------------- */
+function api(action, data) {
+  var payload = {};
+  if (creds) { payload.nome = creds.nome; payload.senha = creds.senha; }
+  if (data) for (var k in data) payload[k] = data[k];
+  var url = API + "?action=" + encodeURIComponent(action) + "&data=" + encodeURIComponent(JSON.stringify(payload));
+  return fetch(url).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  });
+}
+function loadAll(showSpin) {
+  var btn = $("#refreshBtn");
+  if (showSpin && btn) btn.classList.add("spinning");
+  return api("list").then(function (res) {
+    if (!res.ok) {
+      if (/acesso negado/i.test(res.error || "")) { doLogout(); toast("Sessão expirada. Entre de novo.", true); }
+      throw new Error(res.error || "Erro ao carregar.");
+    }
+    DB.manutencoes = res.manutencoes || [];
+    DB.tarefas = res.tarefas || [];
+    DB.pecas = res.pecas || [];
+    DB.preventivas = res.preventivas || [];
+    DB.itens = res.itens || [];
+    render();
+  }).catch(function (e) {
+    toast("Não foi possível atualizar: " + e.message, true);
+  }).then(function () {
+    if (btn) btn.classList.remove("spinning");
+  });
+}
+function manutById(id) {
+  for (var i = 0; i < DB.manutencoes.length; i++) if (String(DB.manutencoes[i].id) === String(id)) return DB.manutencoes[i];
+  return null;
+}
+function prevById(id) {
+  for (var i = 0; i < DB.preventivas.length; i++) if (String(DB.preventivas[i].id) === String(id)) return DB.preventivas[i];
+  return null;
+}
+function tasksOf(mid) {
+  return DB.tarefas.filter(function (t) { return String(t["manutenção_id"]) === String(mid); });
+}
+function pecasOf(mid) {
+  return DB.pecas.filter(function (p) { return String(p["manutenção_id"]) === String(mid); });
+}
+function itensOf(pid) {
+  return DB.itens.filter(function (i) { return String(i["preventiva_id"]) === String(pid); });
+}
+function isDone(v) { return norm(v) === "sim"; }
+
+/* ---------------- Login ---------------- */
+function showLogin() {
+  $("#appView").classList.add("hidden");
+  $("#loginView").classList.remove("hidden");
+  var sel = $("#loginNome");
+  if (sel.options.length <= 1) {
+    TEAM.forEach(function (n) {
+      var o = document.createElement("option");
+      o.value = n; o.textContent = n;
+      sel.appendChild(o);
+    });
+  }
+}
+function doLogout() {
+  creds = null;
+  try { localStorage.removeItem("manut_equipe_login"); } catch (e) {}
+  closeOverlay(); closeModal();
+  showLogin();
+}
+$("#loginForm").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  var nome = $("#loginNome").value;
+  var senha = $("#loginSenha").value;
+  var err = $("#loginErr");
+  var btn = $("#loginBtn");
+  err.classList.add("hidden");
+  btn.disabled = true; btn.textContent = "Entrando…";
+  fetch(API + "?action=login&data=" + encodeURIComponent(JSON.stringify({ nome: nome, senha: senha })))
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Nome ou senha inválidos.");
+      creds = { nome: res.nome, senha: senha };
+      try { localStorage.setItem("manut_equipe_login", JSON.stringify(creds)); } catch (e) {}
+      $("#loginSenha").value = "";
+      enterApp();
+    })
+    .catch(function (e) {
+      err.textContent = e.message;
+      err.classList.remove("hidden");
+    })
+    .then(function () { btn.disabled = false; btn.textContent = "Entrar"; });
+});
+function enterApp() {
+  $("#loginView").classList.add("hidden");
+  $("#appView").classList.remove("hidden");
+  $("#whoName").textContent = creds.nome;
+  $("#tabContent").innerHTML = '<div class="loading-box"><div class="spinner"></div>Carregando a base compartilhada…</div>';
+  loadAll(false);
+}
+$("#logoutBtn").addEventListener("click", doLogout);
+$("#refreshBtn").addEventListener("click", function () { loadAll(true); });
+
+/* ---------------- Tabs & lists ---------------- */
+$("#tabs").addEventListener("click", function (ev) {
+  var b = ev.target.closest(".tab");
+  if (!b) return;
+  currentTab = b.getAttribute("data-tab");
+  var tabs = document.querySelectorAll(".tab");
+  for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle("active", tabs[i] === b);
+  render();
+});
+function counts() {
+  var abertas = DB.manutencoes.filter(function (m) { return m.status !== "Concluída"; });
+  var conc = DB.manutencoes.filter(function (m) { return m.status === "Concluída"; });
+  $("#nManut").textContent = abertas.length;
+  $("#nConc").textContent = conc.length;
+  $("#nPecas").textContent = DB.pecas.length;
+  $("#nPrev").textContent = DB.preventivas.length;
+}
+function render() {
+  counts();
+  var c = $("#tabContent");
+  if (currentTab === "manutencoes") c.innerHTML = viewManutencoes(false);
+  else if (currentTab === "concluidas") c.innerHTML = viewManutencoes(true);
+  else if (currentTab === "pecas") c.innerHTML = viewPecas();
+  else if (currentTab === "preventivas") c.innerHTML = viewPreventivas();
+  bindListEvents();
+}
+function statusBadge(st) {
+  var cls = { "Planejada": "st-planejada", "Pendente": "st-pendente", "Em andamento": "st-andamento", "Concluída": "st-concluida" }[st] || "st-pendente";
+  return '<span class="badge ' + cls + '">' + esc(st || "Pendente") + "</span>";
+}
+function previstaBadge(m) {
+  if (m.status === "Concluída") return "";
+  var dias = diasAte(parseDT(m.data_prevista));
+  if (dias === null) return "";
+  if (dias < 0) return ' <span class="badge atraso">Atrasada ' + Math.abs(dias) + "d</span>";
+  if (dias === 0) return ' <span class="badge hoje">Para hoje</span>';
+  return "";
+}
+function manutCard(m) {
+  var tasks = tasksOf(m.id);
+  var done = tasks.filter(function (t) { return isDone(t.feita); }).length;
+  var html = '<button class="card" data-open-manut="' + esc(m.id) + '">';
+  html += '<div class="row1"><div class="svc">' + esc(m["serviço"] || "Sem serviço") + "</div>" + statusBadge(m.status) + "</div>";
+  html += '<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">';
+  if (m.tipo) html += '<span class="badge tipo">' + esc(m.tipo) + "</span>";
+  html += previstaBadge(m);
+  html += "</div>";
+  html += '<div class="meta">';
+  if (m.equipamento) html += "<span>Equipamento: <b>" + esc(m.equipamento) + "</b></span>";
+  if (m.obra_local) html += "<span>Obra: <b>" + esc(m.obra_local) + "</b></span>";
+  if (m.data_prevista) html += "<span>Prevista: <b>" + fmtDval(m.data_prevista) + "</b></span>";
+  if (tasks.length) html += "<span>Tarefas: <b>" + done + "/" + tasks.length + "</b></span>";
+  html += "</div></button>";
+  return html;
+}
+function toolbarHTML(addLabel, addAction) {
+  return '<div class="toolbar"><div class="search">' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>' +
+    '<input type="search" id="searchInput" placeholder="Buscar por serviço, equipamento ou obra…" value="' + esc(searchTerm) + '">' +
+    "</div>" +
+    '<button class="btn primary fab-add" data-action="' + addAction + '">' + addLabel + "</button></div>";
+}
+function matchSearch(m) {
+  if (!searchTerm) return true;
+  var hay = norm((m["serviço"] || "") + " " + (m.equipamento || "") + " " + (m.obra_local || "") + " " + (m["responsáveis"] || ""));
+  return hay.indexOf(norm(searchTerm)) >= 0;
+}
+function viewManutencoes(soConcluidas) {
+  var list = DB.manutencoes.filter(function (m) {
+    return soConcluidas ? m.status === "Concluída" : m.status !== "Concluída";
+  }).filter(matchSearch);
+  list.sort(function (a, b) {
+    var da = parseDT(a.data_prevista), db = parseDT(b.data_prevista);
+    if (da && db) return da - db;
+    if (da) return -1;
+    if (db) return 1;
+    return 0;
+  });
+  var html = toolbarHTML("+ Nova", "nova-manutencao");
+  if (!list.length) {
+    html += '<div class="empty">' + (searchTerm ? "Nada encontrado para essa busca." : (soConcluidas ? "Nenhuma manutenção concluída ainda." : "Nenhuma manutenção aberta. Toque em + Nova para criar a primeira.")) + "</div>";
+  } else {
+    html += list.map(manutCard).join("");
+  }
+  return html;
+}
+function viewPecas() {
+  var list = DB.pecas.slice();
+  list.sort(function (a, b) {
+    var da = parseDT(a.data), db = parseDT(b.data);
+    if (da && db) return db - da;
+    return 0;
+  });
+  if (searchTerm) {
+    list = list.filter(function (p) {
+      var m = manutById(p["manutenção_id"]);
+      var hay = norm((p["peça"] || "") + " " + (p.origem || "") + " " + (m ? (m["serviço"] || "") + " " + (m.equipamento || "") : ""));
+      return hay.indexOf(norm(searchTerm)) >= 0;
+    });
+  }
+  var html = toolbarHTML("+ Nova", "nova-peca");
+  if (!list.length) {
+    html += '<div class="empty">' + (searchTerm ? "Nada encontrado para essa busca." : "Nenhuma peça utilizada registrada ainda.") + "</div>";
+    return html;
+  }
+  html += list.map(function (p) {
+    var m = manutById(p["manutenção_id"]);
+    var det = [];
+    if (p.origem === "Compra" && p.rma) det.push("RMA: " + esc(p.rma));
+    if (p.origem === "Retirado de outro equipamento") {
+      if (p.retirado_de) det.push("Retirado de: " + esc(p.retirado_de));
+      if (p.quem_retirou) det.push("Quem retirou: " + esc(p.quem_retirou));
+      if (p["impede_operação"]) det.push("Impede operação: " + esc(p["impede_operação"]));
+    }
+    if (p.data) det.push(fmtDval(p.data));
+    var h = '<div class="card">';
+    h += '<div class="row1"><div class="svc">' + esc(p["peça"] || "Peça") + '</div><span class="badge origem">' + esc(p.origem || "Estoque") + "</span></div>";
+    if (m) h += '<div class="prev-line">' + esc(m["serviço"] || "") + (m.equipamento ? " · " + esc(m.equipamento) : "") + "</div>";
+    if (det.length) h += '<div class="prev-line">' + det.join(" · ") + "</div>";
+    if (p["observação"]) h += '<div class="prev-line">' + esc(p["observação"]) + "</div>";
+    h += "</div>";
+    return h;
+  }).join("");
+  return html;
+}
+function viewPreventivas() {
+  var list = DB.preventivas.slice();
+  list.sort(function (a, b) {
+    var da = parseDT(a["próxima_preventiva"]), db = parseDT(b["próxima_preventiva"]);
+    if (da && db) return da - db;
+    if (da) return -1;
+    if (db) return 1;
+    return 0;
+  });
+  if (searchTerm) {
+    list = list.filter(function (p) {
+      return norm((p.equipamento || "") + " " + (p.obra_local || "")).indexOf(norm(searchTerm)) >= 0;
+    });
+  }
+  var html = toolbarHTML("+ Nova", "nova-preventiva");
+  html += '<p class="section-note">Ordenado pela próxima preventiva mais próxima.</p>';
+  if (!list.length) {
+    html += '<div class="empty">' + (searchTerm ? "Nada encontrado para essa busca." : "Nenhuma preventiva registrada ainda. Quando uma manutenção preventiva é finalizada, ela entra aqui automaticamente.") + "</div>";
+    return html;
+  }
+  html += list.map(function (p) {
+    var prox = parseDT(p["próxima_preventiva"]);
+    var dias = diasAte(prox);
+    var diasTxt = "";
+    if (dias !== null) {
+      if (dias < 0) diasTxt = "vencida há " + Math.abs(dias) + (Math.abs(dias) === 1 ? " dia" : " dias");
+      else if (dias === 0) diasTxt = "é hoje";
+      else diasTxt = "faltam " + dias + (dias === 1 ? " dia" : " dias");
+    }
+    var itens = itensOf(p.id);
+    var conf = itens.filter(function (i) { return isDone(i.conferido); }).length;
+    var h = '<button class="card" data-open-prev="' + esc(p.id) + '">';
+    h += '<div class="row1"><div class="svc">' + esc(p.equipamento || "Equipamento") + "</div></div>";
+    h += '<div class="meta">';
+    if (p.obra_local) h += "<span>Obra: <b>" + esc(p.obra_local) + "</b></span>";
+    if (p.terminada_em) h += "<span>Realizada: <b>" + fmtDval(p.terminada_em) + "</b></span>";
+    if (itens.length) h += "<span>Itens conferidos: <b>" + conf + "/" + itens.length + "</b></span>";
+    h += "</div>";
+    if (prox) {
+      h += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
+    }
+    h += "</button>";
+    return h;
+  }).join("");
+  return html;
+}
+function bindListEvents() {
+  var si = $("#searchInput");
+  if (si) {
+    si.addEventListener("input", function () {
+      searchTerm = si.value;
+      var pos = si.selectionStart;
+      render();
+      var nsi = $("#searchInput");
+      if (nsi) { nsi.focus(); try { nsi.setSelectionRange(pos, pos); } catch (e) {} }
+    });
+  }
+  var c = $("#tabContent");
+  c.querySelectorAll("[data-open-manut]").forEach(function (el) {
+    el.addEventListener("click", function () { openManutDetail(el.getAttribute("data-open-manut")); });
+  });
+  c.querySelectorAll("[data-open-prev]").forEach(function (el) {
+    el.addEventListener("click", function () { openPrevDetail(el.getAttribute("data-open-prev")); });
+  });
+  c.querySelectorAll("[data-action]").forEach(function (el) {
+    el.addEventListener("click", function () {
+      var a = el.getAttribute("data-action");
+      if (a === "nova-manutencao") openManutForm(null);
+      else if (a === "nova-peca") openPecaForm(null);
+      else if (a === "nova-preventiva") openPrevForm();
+    });
+  });
+}
+
+/* ---------------- Overlay / modal plumbing ---------------- */
+function openOverlay(html) {
+  $("#overlayRoot").innerHTML = '<div class="overlay"><div class="overlay-inner">' + html + "</div></div>";
+  var ov = $(".overlay");
+  ov.scrollTop = 0;
+  document.body.style.overflow = "hidden";
+  return ov;
+}
+function closeOverlay() {
+  $("#overlayRoot").innerHTML = "";
+  document.body.style.overflow = "";
+}
+function openModal(html) {
+  $("#modalRoot").innerHTML = '<div class="modal-back"><div class="modal">' + html + "</div></div>";
+  $(".modal-back").addEventListener("click", function (ev) {
+    if (ev.target.classList.contains("modal-back")) closeModal();
+  });
+  return $(".modal");
+}
+function closeModal() { $("#modalRoot").innerHTML = ""; }
+function backBtnHTML() {
+  return '<button class="icon-btn" data-close-overlay aria-label="Voltar"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg></button>';
+}
+function checkSVG() {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+}
+
+/* ---------------- Manutenção detail ---------------- */
+var openManutId = null;
+function openManutDetail(id) {
+  openManutId = id;
+  renderManutDetail();
+}
+function renderManutDetail() {
+  var m = manutById(openManutId);
+  if (!m) { closeOverlay(); return; }
+  var tasks = tasksOf(m.id);
+  var pcs = pecasOf(m.id);
+  var tt = m.tempo_total || tempoTotal(m["começou_em"], m["finalizada_em"]);
+  var html = '<div class="ov-head">' + backBtnHTML() + "<h2>" + esc(m["serviço"] || "Manutenção") + "</h2>" + statusBadge(m.status) + "</div>";
+
+  html += '<div class="actions-row">';
+  html += '<button class="btn small primary" data-act="whats">Enviar no WhatsApp</button>';
+  html += '<button class="btn small ghost" data-act="edit">Editar</button>';
+  if (!m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
+  if (m.status !== "Concluída") html += '<button class="btn small ok" data-act="finish">Finalizar agora</button>';
+  html += "</div>";
+
+  html += '<div class="panel"><h3>Informações</h3><dl class="kv">';
+  if (m.tipo) html += "<dt>Tipo</dt><dd>" + esc(m.tipo) + "</dd>";
+  html += "<dt>Status</dt><dd>" + esc(m.status || "—") + "</dd>";
+  if (m.equipamento) html += "<dt>Equipamento</dt><dd>" + esc(m.equipamento) + "</dd>";
+  if (m.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(m.obra_local) + "</dd>";
+  if (m["responsáveis"]) html += "<dt>Responsáveis</dt><dd>" + esc(m["responsáveis"]) + "</dd>";
+  if (m.data_prevista) html += "<dt>Data prevista</dt><dd>" + fmtDval(m.data_prevista) + "</dd>";
+  if (m["número_os"]) html += "<dt>Nº da OS</dt><dd>" + esc(m["número_os"]) + "</dd>";
+  if (m["começou_em"]) html += "<dt>Começou em</dt><dd>" + fmtDTval(m["começou_em"]) + "</dd>";
+  if (m["finalizada_em"]) html += "<dt>Finalizada em</dt><dd>" + fmtDTval(m["finalizada_em"]) + "</dd>";
+  if (tt) html += "<dt>Tempo total</dt><dd>" + esc(tt) + "</dd>";
+  html += "</dl></div>";
+
+  /* Tasks */
+  html += '<div class="panel"><h3>Tarefas (' + tasks.filter(function (t) { return isDone(t.feita); }).length + "/" + tasks.length + ")</h3>";
+  if (!tasks.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhuma tarefa ainda. Adicione abaixo — a lista é compartilhada com toda a equipe.</p>';
+  tasks.forEach(function (t) {
+    var done = isDone(t.feita);
+    html += '<div class="task-row"><button class="task-check' + (done ? " done" : "") + '" data-task="' + esc(t.id) + '" aria-label="Marcar tarefa">' + checkSVG() + '</button>' +
+      '<div class="task-txt"><div class="t' + (done ? " done" : "") + '">' + esc(t["título"]) + "</div>" +
+      (done && t.quem_fez ? '<div class="who">Feita por ' + esc(t.quem_fez) + (t.feito_em ? " · " + fmtDTval(t.feito_em) : "") + "</div>" : "") +
+      "</div></div>";
+  });
+  html += '<div class="add-line"><input type="text" id="newTaskInput" placeholder="Nova tarefa…"><button class="btn primary" id="addTaskBtn">Adicionar</button></div>';
+  html += "</div>";
+
+  /* Peças */
+  html += '<div class="panel"><h3>Peças utilizadas (' + pcs.length + ")</h3>";
+  if (!pcs.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhuma peça registrada nesta manutenção.</p>';
+  pcs.forEach(function (p) { html += pecaRowHTML(p); });
+  html += '<div style="margin-top:11px"><button class="btn ghost small" id="addPecaBtn">+ Registrar peça utilizada</button></div>';
+  html += "</div>";
+
+  html += '<div class="actions-row"><button class="btn danger small" data-act="del">Excluir manutenção</button></div>';
+
+  var ov = openOverlay(html);
+  ov.querySelector("[data-close-overlay]").addEventListener("click", function () { openManutId = null; closeOverlay(); });
+  ov.querySelectorAll("[data-act]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var a = b.getAttribute("data-act");
+      if (a === "edit") openManutForm(m);
+      else if (a === "whats") openWhats(m);
+      else if (a === "start") quickUpdate(m, { "começou_em": nowStr(), status: "Em andamento" });
+      else if (a === "finish") quickUpdate(m, { "finalizada_em": nowStr(), status: "Concluída" });
+      else if (a === "del") confirmDeleteManut(m);
+    });
+  });
+  ov.querySelectorAll("[data-task]").forEach(function (b) {
+    b.addEventListener("click", function () { toggleTask(b.getAttribute("data-task")); });
+  });
+  var addTask = function () {
+    var inp = $("#newTaskInput");
+    var titulo = inp.value.trim();
+    if (!titulo) return;
+    inp.value = "";
+    api("addTask", { id: uid(), "manutenção_id": m.id, "título": titulo }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro");
+      toast("Tarefa adicionada.");
+      return loadAll(false);
+    }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
+  };
+  $("#addTaskBtn").addEventListener("click", addTask);
+  $("#newTaskInput").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addTask(); } });
+  $("#addPecaBtn").addEventListener("click", function () { openPecaForm(m); });
+}
+function pecaRowHTML(p) {
+  var det = [];
+  if (p.origem === "Compra" && p.rma) det.push("RMA: " + esc(p.rma));
+  if (p.origem === "Retirado de outro equipamento") {
+    if (p.retirado_de) det.push("Retirado de: " + esc(p.retirado_de));
+    if (p.quem_retirou) det.push("Quem retirou: " + esc(p.quem_retirou));
+    if (p["impede_operação"]) det.push("Impede operação: " + esc(p["impede_operação"]));
+  }
+  if (p.data) det.push(fmtDval(p.data));
+  var h = '<div class="peca-row"><div class="p">' + esc(p["peça"] || "Peça") + ' <span class="badge origem">' + esc(p.origem || "Estoque") + "</span></div>";
+  if (det.length) h += '<div class="det">' + det.join(" · ") + "</div>";
+  if (p["observação"]) h += '<div class="det">' + esc(p["observação"]) + "</div>";
+  h += "</div>";
+  return h;
+}
+function toggleTask(taskId) {
+  var t = null;
+  for (var i = 0; i < DB.tarefas.length; i++) if (String(DB.tarefas[i].id) === String(taskId)) t = DB.tarefas[i];
+  if (!t) return;
+  var done = !isDone(t.feita);
+  api("setTaskDone", { id: t.id, done: done, quem: creds.nome }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro");
+    toast(done ? "Tarefa marcada como feita." : "Tarefa desmarcada.");
+    return loadAll(false);
+  }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
+}
+function quickUpdate(m, fields) {
+  var merged = {
+    "começou_em": fields["começou_em"] != null ? fields["começou_em"] : (m["começou_em"] || ""),
+    "finalizada_em": fields["finalizada_em"] != null ? fields["finalizada_em"] : (m["finalizada_em"] || "")
+  };
+  fields.tempo_total = tempoTotal(merged["começou_em"], merged["finalizada_em"]);
+  api("updateManutencao", { id: m.id, fields: fields }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+    var novo = {};
+    for (var k in m) novo[k] = m[k];
+    for (var k2 in fields) novo[k2] = fields[k2];
+    return ensurePreventiva(novo);
+  }).then(function () {
+    toast("Manutenção atualizada.");
+    return loadAll(false);
+  }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
+}
+function confirmDeleteManut(m) {
+  var md = openModal("<h2>Excluir manutenção?</h2>" +
+    '<p style="color:var(--ink-2);margin-bottom:6px">“' + esc(m["serviço"] || "") + '” sai da base compartilhada para toda a equipe. As tarefas e peças dela ficam na planilha, sem a manutenção.</p>' +
+    '<div class="foot"><button class="btn ghost" id="delCancel">Cancelar</button><button class="btn danger" id="delOk" style="background:var(--danger);color:#fff">Excluir</button></div>');
+  $("#delCancel", md).addEventListener("click", closeModal);
+  $("#delOk", md).addEventListener("click", function () {
+    api("deleteManutencao", { id: m.id }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao excluir.");
+      closeModal();
+      openManutId = null;
+      closeOverlay();
+      toast("Manutenção excluída.");
+      return loadAll(false);
+    }).catch(function (e) { toast(e.message, true); });
+  });
+}
+
+/* Preventiva automática: tipo Preventiva + término preenchido entra na aba Preventivas */
+function ensurePreventiva(m) {
+  if (m.tipo !== "Preventiva" || !m["finalizada_em"]) return Promise.resolve();
+  var fim = parseDT(m["finalizada_em"]);
+  if (!fim) return Promise.resolve();
+  var jaExiste = DB.preventivas.some(function (p) {
+    var t = parseDT(p.terminada_em);
+    return norm(p.equipamento) === norm(m.equipamento) && t && Math.abs(t - fim) < 60000;
+  });
+  if (jaExiste) return Promise.resolve();
+  var prox = new Date(fim); prox.setDate(prox.getDate() + 30);
+  var rec = {
+    id: uid(),
+    equipamento: m.equipamento || "",
+    obra_local: m.obra_local || "",
+    realizada_em: fmtD(fim),
+    "começou_em": m["começou_em"] || "",
+    terminada_em: m["finalizada_em"],
+    "próxima_preventiva": fmtD(prox),
+    executantes: m["responsáveis"] || "",
+    "número_os": m["número_os"] || "",
+    "observação": ""
+  };
+  return api("addPreventiva", rec).then(function () {
+    /* Puxa as pendências (tarefas não feitas) como itens a conferir */
+    var pendentes = tasksOf(m.id).filter(function (t) { return !isDone(t.feita); });
+    var chain = Promise.resolve();
+    pendentes.forEach(function (t) {
+      chain = chain.then(function () {
+        return api("addItemPreventiva", { id: uid(), preventiva_id: rec.id, equipamento: rec.equipamento, item: t["título"] });
+      });
+    });
+    return chain;
+  });
+}
+
+/* ---------------- Manutenção form (nova / editar) ---------------- */
+function respChipsHTML(selected) {
+  return TEAM.map(function (n) {
+    var on = selected.indexOf(n) >= 0;
+    return '<button type="button" class="chip' + (on ? " on" : "") + '" data-resp="' + esc(n) + '">' + esc(n) + "</button>";
+  }).join("");
+}
+function openManutForm(m) {
+  var editando = !!m;
+  m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "" };
+  var respSel = (m["responsáveis"] || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+  var tipoOpts = TIPOS.map(function (t) { return '<option value="' + t + '"' + (m.tipo === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
+  var stOpts = STATUS.map(function (t) { return '<option value="' + t + '"' + (m.status === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
+  var md = openModal(
+    "<h2>" + (editando ? "Editar manutenção" : "Nova manutenção") + "</h2>" +
+    '<div class="field"><label for="fServico">Serviço *</label><input id="fServico" type="text" value="' + esc(m["serviço"]) + '" placeholder="Ex.: Trocar bomba do freio de elevação"></div>' +
+    '<div class="row2"><div class="field"><label for="fTipo">Tipo</label><select id="fTipo">' + tipoOpts + '</select></div>' +
+    '<div class="field"><label for="fStatus">Status</label><select id="fStatus">' + stOpts + "</select></div></div>" +
+    '<div class="row2"><div class="field"><label for="fEquip">Equipamento / Grua</label><input id="fEquip" type="text" value="' + esc(m.equipamento) + '" placeholder="Ex.: GT-33"></div>' +
+    '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
+    '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div></div>" +
+    '<div class="row2"><div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
+    '<div class="field"><label for="fOS">Nº da OS (anotação)</label><input id="fOS" type="text" value="' + esc(m["número_os"]) + '" placeholder="Nº gerado no sistema da empresa"></div></div>' +
+    '<div class="row2"><div class="field"><label for="fInicio">Começou em</label><input id="fInicio" type="datetime-local" value="' + toDTInput(parseDT(m["começou_em"])) + '"></div>' +
+    '<div class="field"><label for="fFim">Finalizada em</label><input id="fFim" type="datetime-local" value="' + toDTInput(parseDT(m["finalizada_em"])) + '"></div></div>' +
+    '<p style="font-size:13.5px;color:var(--ink-3)">O tempo total é calculado sozinho a partir do início e do término. Preventiva com término preenchido entra na aba Preventivas, com a próxima para 30 dias depois.</p>' +
+    '<div class="foot"><button class="btn ghost" id="fCancel">Cancelar</button><button class="btn primary" id="fSave">' + (editando ? "Salvar" : "Criar manutenção") + "</button></div>"
+  );
+  md.querySelectorAll("[data-resp]").forEach(function (ch) {
+    ch.addEventListener("click", function () { ch.classList.toggle("on"); });
+  });
+  $("#fCancel", md).addEventListener("click", closeModal);
+  $("#fSave", md).addEventListener("click", function () {
+    var servico = $("#fServico", md).value.trim();
+    if (!servico) { toast("Informe o serviço.", true); return; }
+    var resp = [];
+    md.querySelectorAll("[data-resp].on").forEach(function (ch) { resp.push(ch.getAttribute("data-resp")); });
+    var inicio = fromInput($("#fInicio", md).value, true);
+    var fim = fromInput($("#fFim", md).value, true);
+    var fields = {
+      "serviço": servico,
+      tipo: $("#fTipo", md).value,
+      status: $("#fStatus", md).value,
+      equipamento: $("#fEquip", md).value.trim(),
+      obra_local: $("#fObra", md).value.trim(),
+      "responsáveis": resp.join(", "),
+      data_prevista: fromInput($("#fPrevista", md).value, false),
+      "começou_em": inicio,
+      "finalizada_em": fim,
+      tempo_total: tempoTotal(inicio, fim),
+      "número_os": $("#fOS", md).value.trim()
+    };
+    var btn = $("#fSave", md);
+    btn.disabled = true; btn.textContent = "Salvando…";
+    var p;
+    if (editando) {
+      p = api("updateManutencao", { id: m.id, fields: fields }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+        var novo = {}; for (var k in m) novo[k] = m[k]; for (var k2 in fields) novo[k2] = fields[k2];
+        return ensurePreventiva(novo);
+      });
+    } else {
+      var nid = uid();
+      var rec = { id: nid };
+      for (var k3 in fields) rec[k3] = fields[k3];
+      p = api("addManutencao", rec).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+        return ensurePreventiva(rec);
+      });
+    }
+    p.then(function () {
+      closeModal();
+      toast(editando ? "Manutenção salva." : "Manutenção criada.");
+      return loadAll(false);
+    }).then(function () {
+      if (editando && openManutId) renderManutDetail();
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = editando ? "Salvar" : "Criar manutenção";
+    });
+  });
+}
+
+/* ---------------- Peça form ---------------- */
+function openPecaForm(m) {
+  var manutOpts = "";
+  if (!m) {
+    manutOpts = DB.manutencoes.map(function (x) {
+      return '<option value="' + esc(x.id) + '">' + esc((x["serviço"] || "Sem serviço") + (x.equipamento ? " · " + x.equipamento : "")) + "</option>";
+    }).join("");
+    if (!manutOpts) { toast("Crie uma manutenção antes de registrar a peça.", true); return; }
+  }
+  var md = openModal(
+    "<h2>Registrar peça utilizada</h2>" +
+    (m ? "" : '<div class="field"><label for="pManut">Manutenção</label><select id="pManut">' + manutOpts + "</select></div>") +
+    '<div class="field"><label for="pNome">Peça *</label><input id="pNome" type="text" placeholder="Ex.: Bomba do freio de elevação"></div>' +
+    '<div class="field"><label for="pOrigem">Origem</label><select id="pOrigem"><option value="Estoque">Estoque</option><option value="Compra">Compra</option><option value="Retirado de outro equipamento">Retirado de outro equipamento</option></select></div>' +
+    '<div class="field hidden" id="pRmaWrap"><label for="pRma">Número RMA</label><input id="pRma" type="text"></div>' +
+    '<div id="pRetWrap" class="hidden">' +
+      '<div class="row2"><div class="field"><label for="pRetDe">Retirado de (equipamento)</label><input id="pRetDe" type="text" placeholder="Ex.: GT-17"></div>' +
+      '<div class="field"><label for="pQuem">Quem retirou</label><input id="pQuem" type="text" value="' + esc(creds.nome) + '"></div></div>' +
+      '<div class="field"><label for="pImpede">Impede operação do equipamento de origem?</label><select id="pImpede"><option value="Não">Não</option><option value="Sim">Sim</option></select></div>' +
+    "</div>" +
+    '<div class="field"><label for="pObs">Observação</label><input id="pObs" type="text"></div>' +
+    '<div class="foot"><button class="btn ghost" id="pCancel">Cancelar</button><button class="btn primary" id="pSave">Registrar peça</button></div>'
+  );
+  var origemSel = $("#pOrigem", md);
+  function syncOrigem() {
+    $("#pRmaWrap", md).classList.toggle("hidden", origemSel.value !== "Compra");
+    $("#pRetWrap", md).classList.toggle("hidden", origemSel.value !== "Retirado de outro equipamento");
+  }
+  origemSel.addEventListener("change", syncOrigem);
+  syncOrigem();
+  $("#pCancel", md).addEventListener("click", closeModal);
+  $("#pSave", md).addEventListener("click", function () {
+    var nome = $("#pNome", md).value.trim();
+    if (!nome) { toast("Informe a peça.", true); return; }
+    var rec = {
+      id: uid(),
+      "manutenção_id": m ? m.id : $("#pManut", md).value,
+      "peça": nome,
+      origem: origemSel.value,
+      rma: origemSel.value === "Compra" ? $("#pRma", md).value.trim() : "",
+      retirado_de: origemSel.value === "Retirado de outro equipamento" ? $("#pRetDe", md).value.trim() : "",
+      quem_retirou: origemSel.value === "Retirado de outro equipamento" ? $("#pQuem", md).value.trim() : "",
+      "impede_operação": origemSel.value === "Retirado de outro equipamento" ? $("#pImpede", md).value : "",
+      data: fmtD(new Date()),
+      "observação": $("#pObs", md).value.trim()
+    };
+    var btn = $("#pSave", md);
+    btn.disabled = true; btn.textContent = "Salvando…";
+    api("addPeca", rec).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      closeModal();
+      toast("Peça registrada.");
+      return loadAll(false);
+    }).then(function () {
+      if (openManutId) renderManutDetail();
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "Registrar peça";
+    });
+  });
+}
+
+/* ---------------- Preventivas: detalhe e form ---------------- */
+var openPrevId = null;
+function openPrevDetail(id) {
+  openPrevId = id;
+  renderPrevDetail();
+}
+function renderPrevDetail() {
+  var p = prevById(openPrevId);
+  if (!p) { closeOverlay(); return; }
+  var itens = itensOf(p.id);
+  var prox = parseDT(p["próxima_preventiva"]);
+  var dias = diasAte(prox);
+  var diasTxt = "";
+  if (dias !== null) {
+    if (dias < 0) diasTxt = "vencida há " + Math.abs(dias) + (Math.abs(dias) === 1 ? " dia" : " dias");
+    else if (dias === 0) diasTxt = "é hoje";
+    else diasTxt = "faltam " + dias + (dias === 1 ? " dia" : " dias");
+  }
+  var html = '<div class="ov-head">' + backBtnHTML() + "<h2>Preventiva · " + esc(p.equipamento || "") + "</h2></div>";
+  if (prox) html += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '" style="margin-bottom:11px"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
+  html += '<div class="panel"><h3>Informações</h3><dl class="kv">';
+  if (p.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(p.obra_local) + "</dd>";
+  if (p["começou_em"]) html += "<dt>Começou em</dt><dd>" + fmtDTval(p["começou_em"]) + "</dd>";
+  if (p.terminada_em) html += "<dt>Terminada em</dt><dd>" + fmtDTval(p.terminada_em) + "</dd>";
+  else if (p.realizada_em) html += "<dt>Realizada em</dt><dd>" + fmtDval(p.realizada_em) + "</dd>";
+  if (p.executantes) html += "<dt>Executantes</dt><dd>" + esc(p.executantes) + "</dd>";
+  if (p["número_os"]) html += "<dt>Nº da OS</dt><dd>" + esc(p["número_os"]) + "</dd>";
+  if (p["observação"]) html += "<dt>Observação</dt><dd>" + esc(p["observação"]) + "</dd>";
+  html += "</dl></div>";
+
+  html += '<div class="panel"><h3>Itens a conferir na próxima preventiva (' + itens.filter(function (i) { return isDone(i.conferido); }).length + "/" + itens.length + ")</h3>";
+  if (!itens.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhum item ainda. Adicione abaixo o que precisa ser conferido.</p>';
+  itens.forEach(function (it) {
+    var done = isDone(it.conferido);
+    html += '<div class="item-row"><button class="task-check' + (done ? " done" : "") + '" data-item="' + esc(it.id) + '" aria-label="Conferir item">' + checkSVG() + '</button>' +
+      '<div class="task-txt"><div class="t' + (done ? " done" : "") + '">' + esc(it.item) + "</div>" +
+      (done && it.quem_conferiu ? '<div class="who">Conferido por ' + esc(it.quem_conferiu) + (it.conferido_em ? " · " + fmtDTval(it.conferido_em) : "") + "</div>" : "") +
+      "</div></div>";
+  });
+  html += '<div class="add-line"><input type="text" id="newItemInput" placeholder="Novo item a conferir…"><button class="btn primary" id="addItemBtn">Adicionar</button></div>';
+  html += "</div>";
+
+  var ov = openOverlay(html);
+  ov.querySelector("[data-close-overlay]").addEventListener("click", function () { openPrevId = null; closeOverlay(); });
+  ov.querySelectorAll("[data-item]").forEach(function (b) {
+    b.addEventListener("click", function () { toggleItem(b.getAttribute("data-item")); });
+  });
+  var addItem = function () {
+    var inp = $("#newItemInput");
+    var txt = inp.value.trim();
+    if (!txt) return;
+    inp.value = "";
+    api("addItemPreventiva", { id: uid(), preventiva_id: p.id, equipamento: p.equipamento || "", item: txt }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro");
+      toast("Item adicionado.");
+      return loadAll(false);
+    }).then(function () { renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
+  };
+  $("#addItemBtn").addEventListener("click", addItem);
+  $("#newItemInput").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addItem(); } });
+}
+function toggleItem(itemId) {
+  var it = null;
+  for (var i = 0; i < DB.itens.length; i++) if (String(DB.itens[i].id) === String(itemId)) it = DB.itens[i];
+  if (!it) return;
+  var checked = !isDone(it.conferido);
+  api("setItemChecked", { id: it.id, checked: checked, quem: creds.nome }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro");
+    toast(checked ? "Item conferido." : "Item desmarcado.");
+    return loadAll(false);
+  }).then(function () { renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
+}
+function openPrevForm() {
+  var md = openModal(
+    "<h2>Nova preventiva</h2>" +
+    '<div class="row2"><div class="field"><label for="pvEquip">Equipamento / Grua *</label><input id="pvEquip" type="text" placeholder="Ex.: GT-33"></div>' +
+    '<div class="field"><label for="pvObra">Obra / Local</label><input id="pvObra" type="text"></div></div>' +
+    '<div class="row2"><div class="field"><label for="pvInicio">Começou em</label><input id="pvInicio" type="datetime-local"></div>' +
+    '<div class="field"><label for="pvFim">Terminada em</label><input id="pvFim" type="datetime-local"></div></div>' +
+    '<div class="field"><label>Executantes</label><div class="chips" id="pvExec">' + respChipsHTML([]) + "</div></div>" +
+    '<div class="row2"><div class="field"><label for="pvOS">Nº da OS (anotação)</label><input id="pvOS" type="text"></div>' +
+    '<div class="field"><label for="pvObs">Observação</label><input id="pvObs" type="text"></div></div>' +
+    '<p style="font-size:13.5px;color:var(--ink-3)">A próxima preventiva é calculada sozinha: término + 30 dias.</p>' +
+    '<div class="foot"><button class="btn ghost" id="pvCancel">Cancelar</button><button class="btn primary" id="pvSave">Criar preventiva</button></div>'
+  );
+  md.querySelectorAll("[data-resp]").forEach(function (ch) {
+    ch.addEventListener("click", function () { ch.classList.toggle("on"); });
+  });
+  $("#pvCancel", md).addEventListener("click", closeModal);
+  $("#pvSave", md).addEventListener("click", function () {
+    var equip = $("#pvEquip", md).value.trim();
+    if (!equip) { toast("Informe o equipamento.", true); return; }
+    var fim = fromInput($("#pvFim", md).value, true);
+    var prox = "";
+    var fimD = parseDT(fim);
+    if (fimD) { var d = new Date(fimD); d.setDate(d.getDate() + 30); prox = fmtD(d); }
+    var execs = [];
+    md.querySelectorAll("[data-resp].on").forEach(function (ch) { execs.push(ch.getAttribute("data-resp")); });
+    var rec = {
+      id: uid(),
+      equipamento: equip,
+      obra_local: $("#pvObra", md).value.trim(),
+      realizada_em: fim ? fmtD(fimD) : "",
+      "começou_em": fromInput($("#pvInicio", md).value, true),
+      terminada_em: fim,
+      "próxima_preventiva": prox,
+      executantes: execs.join(", "),
+      "número_os": $("#pvOS", md).value.trim(),
+      "observação": $("#pvObs", md).value.trim()
+    };
+    var btn = $("#pvSave", md);
+    btn.disabled = true; btn.textContent = "Salvando…";
+    api("addPreventiva", rec).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      closeModal();
+      toast("Preventiva criada.");
+      return loadAll(false);
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "Criar preventiva";
+    });
+  });
+}
+
+/* ---------------- WhatsApp ---------------- */
+function openWhats(m) {
+  var tasks = tasksOf(m.id);
+  var pcs = pecasOf(m.id);
+  var lines = [];
+  lines.push("*MANUTENÇÃO" + (m.tipo ? " — " + String(m.tipo).toUpperCase() : "") + "*");
+  lines.push("Serviço: " + (m["serviço"] || ""));
+  if (m.equipamento) lines.push("Equipamento/Grua: " + m.equipamento);
+  if (m.obra_local) lines.push("Obra/Local: " + m.obra_local);
+  if (m.status) lines.push("Status: " + m.status);
+  if (m.data_prevista) lines.push("Data prevista: " + fmtDval(m.data_prevista));
+  if (m["número_os"]) lines.push("Nº da OS: " + m["número_os"]);
+  if (m["responsáveis"]) lines.push("Responsáveis: " + m["responsáveis"]);
+  if (m["começou_em"]) lines.push("Começou em: " + fmtDTval(m["começou_em"]));
+  if (m["finalizada_em"]) lines.push("Finalizada em: " + fmtDTval(m["finalizada_em"]));
+  var tt = m.tempo_total || tempoTotal(m["começou_em"], m["finalizada_em"]);
+  if (tt) lines.push("Tempo total: " + tt);
+  if (tasks.length) {
+    lines.push("");
+    lines.push(m.tipo === "Preventiva" ? "*Serviço pendente da ultima preventiva a ser executado:*" : "*Tarefas:*");
+    tasks.forEach(function (t, i) {
+      lines.push((i + 1) + ". " + (isDone(t.feita) ? "✔ " : "▢ ") + t["título"] + (isDone(t.feita) && t.quem_fez ? " (feita por " + t.quem_fez + ")" : ""));
+    });
+  }
+  if (pcs.length) {
+    lines.push("");
+    lines.push("*Peças utilizadas:*");
+    pcs.forEach(function (p) {
+      var extra = "";
+      if (p.origem) extra = " (" + p.origem + (p.origem === "Compra" && p.rma ? ", RMA " + p.rma : "") + (p.origem === "Retirado de outro equipamento" && p.retirado_de ? ", retirado de " + p.retirado_de : "") + ")";
+      lines.push("- " + (p["peça"] || "") + extra);
+    });
+  }
+  var md = openModal(
+    "<h2>Enviar no WhatsApp</h2>" +
+    '<p style="color:var(--ink-2);font-size:14.5px;margin-bottom:10px">Confira e edite a mensagem. Ao confirmar, o WhatsApp abre com o texto pronto — você escolhe o destinatário lá.</p>' +
+    '<div class="field"><textarea id="waText" rows="14">' + esc(lines.join("\n")) + "</textarea></div>" +
+    '<div class="foot"><button class="btn ghost" id="waCancel">Cancelar</button><button class="btn ok" id="waGo">Abrir no WhatsApp</button></div>'
+  );
+  $("#waCancel", md).addEventListener("click", closeModal);
+  $("#waGo", md).addEventListener("click", function () {
+    var txt = $("#waText", md).value;
+    window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
+    closeModal();
+  });
+}
+
+/* ---------------- Boot ---------------- */
+if (creds && creds.nome && creds.senha) {
+  enterApp();
+} else {
+  showLogin();
+}
+</script>
+</body>
+</html>
