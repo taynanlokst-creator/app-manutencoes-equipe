@@ -335,6 +335,10 @@ function parseDT(v) {
   var s = String(v).trim();
   var m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
   if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0));
+  /* ISO (YYYY-MM-DD ou YYYY-MM-DDTHH:mm) é data/hora LOCAL, nunca UTC:
+     new Date("2026-12-09") seria meia-noite UTC e viraria 08/12 em São Paulo. */
+  var iso = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/);
+  if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3], +(iso[4] || 0), +(iso[5] || 0));
   var d = new Date(s);
   return isNaN(d) ? null : d;
 }
@@ -347,7 +351,11 @@ function toDateInput(d) { return d ? d.getFullYear() + "-" + pad(d.getMonth() + 
 function toDTInput(d) { return d ? toDateInput(d) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) : ""; }
 function fromInput(val, withTime) {
   if (!val) return "";
-  var d = new Date(val);
+  /* O valor do campo (YYYY-MM-DD ou YYYY-MM-DDTHH:mm) é data/hora local.
+     new Date(val) leria a data como meia-noite UTC e perderia um dia. */
+  var m = String(val).match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:T(\d{1,2}):(\d{2}))?/);
+  if (!m) return "";
+  var d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
   if (isNaN(d)) return "";
   return withTime ? fmtDT(d) : fmtD(d);
 }
@@ -895,10 +903,55 @@ function ensurePreventiva(m) {
 
 /* ---------------- Manutenção form (nova / editar) ---------------- */
 function respChipsHTML(selected) {
-  return TEAM.map(function (n) {
-    var on = selected.indexOf(n) >= 0;
+  var teamNorms = TEAM.map(norm);
+  var html = TEAM.map(function (n) {
+    var on = selected.some(function (s) { return norm(s) === norm(n); });
     return '<button type="button" class="chip' + (on ? " on" : "") + '" data-resp="' + esc(n) + '">' + esc(n) + "</button>";
   }).join("");
+  /* Nomes já salvos que não estão na lista fixa da equipe aparecem como selos selecionados */
+  selected.forEach(function (s) {
+    if (teamNorms.indexOf(norm(s)) < 0) {
+      html += '<button type="button" class="chip on" data-resp="' + esc(s) + '">' + esc(s) + "</button>";
+    }
+  });
+  return html;
+}
+function respAddLineHTML() {
+  return '<div class="add-line"><input type="text" class="resp-new-name" placeholder="Digite outro nome…" autocomplete="off"><button type="button" class="btn small ghost resp-add">Adicionar</button></div>';
+}
+function wireRespField(md, chipsId) {
+  var box = md.querySelector("#" + chipsId);
+  if (!box) return;
+  function bindChip(ch) {
+    ch.addEventListener("click", function () { ch.classList.toggle("on"); });
+  }
+  box.querySelectorAll("[data-resp]").forEach(bindChip);
+  var field = box.parentElement;
+  var inp = field ? field.querySelector(".resp-new-name") : null;
+  var btn = field ? field.querySelector(".resp-add") : null;
+  function addName() {
+    var nome = inp.value.trim().replace(/\s+/g, " ");
+    if (!nome) return;
+    var found = null;
+    box.querySelectorAll("[data-resp]").forEach(function (ch) {
+      if (norm(ch.getAttribute("data-resp")) === norm(nome)) found = ch;
+    });
+    if (found) {
+      found.classList.add("on");
+    } else {
+      var novo = document.createElement("button");
+      novo.type = "button";
+      novo.className = "chip on";
+      novo.setAttribute("data-resp", nome);
+      novo.textContent = nome;
+      bindChip(novo);
+      box.appendChild(novo);
+    }
+    inp.value = "";
+    inp.focus();
+  }
+  if (btn) btn.addEventListener("click", addName);
+  if (inp) inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addName(); } });
 }
 function openManutForm(m) {
   var editando = !!m;
@@ -913,7 +966,7 @@ function openManutForm(m) {
     '<div class="field"><label for="fStatus">Status</label><select id="fStatus">' + stOpts + "</select></div></div>" +
     '<div class="row2"><div class="field"><label for="fEquip">Equipamento / Grua</label><input id="fEquip" type="text" value="' + esc(m.equipamento) + '" placeholder="Ex.: GT-33"></div>' +
     '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
-    '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div></div>" +
+    '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div>" + respAddLineHTML() + "</div>" +
     '<div class="row2"><div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
     '<div class="field"><label for="fOS">Nº da OS (anotação)</label><input id="fOS" type="text" value="' + esc(m["número_os"]) + '" placeholder="Nº gerado no sistema da empresa"></div></div>' +
     '<div class="row2"><div class="field"><label for="fInicio">Começou em</label><input id="fInicio" type="datetime-local" value="' + toDTInput(parseDT(m["começou_em"])) + '"></div>' +
@@ -921,9 +974,7 @@ function openManutForm(m) {
     '<p style="font-size:13.5px;color:var(--ink-3)">O tempo total é calculado sozinho a partir do início e do término. Preventiva com término preenchido entra na aba Preventivas, com a próxima para 30 dias depois.</p>' +
     '<div class="foot"><button class="btn ghost" id="fCancel">Cancelar</button><button class="btn primary" id="fSave">' + (editando ? "Salvar" : "Criar manutenção") + "</button></div>"
   );
-  md.querySelectorAll("[data-resp]").forEach(function (ch) {
-    ch.addEventListener("click", function () { ch.classList.toggle("on"); });
-  });
+  wireRespField(md, "fResp");
   $("#fCancel", md).addEventListener("click", closeModal);
   $("#fSave", md).addEventListener("click", function () {
     var servico = $("#fServico", md).value.trim();
@@ -1117,15 +1168,13 @@ function openPrevForm() {
     '<div class="field"><label for="pvObra">Obra / Local</label><input id="pvObra" type="text"></div></div>' +
     '<div class="row2"><div class="field"><label for="pvInicio">Começou em</label><input id="pvInicio" type="datetime-local"></div>' +
     '<div class="field"><label for="pvFim">Terminada em</label><input id="pvFim" type="datetime-local"></div></div>' +
-    '<div class="field"><label>Executantes</label><div class="chips" id="pvExec">' + respChipsHTML([]) + "</div></div>" +
+    '<div class="field"><label>Executantes</label><div class="chips" id="pvExec">' + respChipsHTML([]) + "</div>" + respAddLineHTML() + "</div>" +
     '<div class="row2"><div class="field"><label for="pvOS">Nº da OS (anotação)</label><input id="pvOS" type="text"></div>' +
     '<div class="field"><label for="pvObs">Observação</label><input id="pvObs" type="text"></div></div>' +
     '<p style="font-size:13.5px;color:var(--ink-3)">A próxima preventiva é calculada sozinha: término + 30 dias.</p>' +
     '<div class="foot"><button class="btn ghost" id="pvCancel">Cancelar</button><button class="btn primary" id="pvSave">Criar preventiva</button></div>'
   );
-  md.querySelectorAll("[data-resp]").forEach(function (ch) {
-    ch.addEventListener("click", function () { ch.classList.toggle("on"); });
-  });
+  wireRespField(md, "pvExec");
   $("#pvCancel", md).addEventListener("click", closeModal);
   $("#pvSave", md).addEventListener("click", function () {
     var equip = $("#pvEquip", md).value.trim();
