@@ -440,6 +440,11 @@ function itensOf(pid) {
   return DB.itens.filter(function (i) { return String(i["preventiva_id"]) === String(pid); });
 }
 function isDone(v) { return norm(v) === "sim"; }
+function isAdmin() { return !!(creds && creds.admin === true); }
+function pecaById(id) {
+  for (var i = 0; i < DB.pecas.length; i++) if (String(DB.pecas[i].id) === String(id)) return DB.pecas[i];
+  return null;
+}
 
 /* ---------------- Login ---------------- */
 function showLogin() {
@@ -472,7 +477,7 @@ $("#loginForm").addEventListener("submit", function (ev) {
     .then(function (r) { return r.json(); })
     .then(function (res) {
       if (!res.ok) throw new Error(res.error || "Nome ou senha inválidos.");
-      creds = { nome: res.nome, senha: senha };
+      creds = { nome: res.nome, senha: senha, admin: res.admin === true };
       try { localStorage.setItem("manut_equipe_login", JSON.stringify(creds)); } catch (e) {}
       $("#loginSenha").value = "";
       enterApp();
@@ -613,6 +618,7 @@ function viewPecas() {
     if (m) h += '<div class="prev-line">' + esc(m["serviço"] || "") + (m.equipamento ? " · " + esc(m.equipamento) : "") + "</div>";
     if (det.length) h += '<div class="prev-line">' + det.join(" · ") + "</div>";
     if (p["observação"]) h += '<div class="prev-line">' + esc(p["observação"]) + "</div>";
+    if (isAdmin()) h += '<div style="margin-top:10px"><button class="btn danger small" data-del-peca="' + esc(p.id) + '">Excluir</button></div>';
     h += "</div>";
     return h;
   }).join("");
@@ -649,7 +655,7 @@ function viewPreventivas() {
     }
     var itens = itensOf(p.id);
     var conf = itens.filter(function (i) { return isDone(i.conferido); }).length;
-    var h = '<button class="card" data-open-prev="' + esc(p.id) + '">';
+    var h = '<div class="card" data-open-prev="' + esc(p.id) + '" role="button" tabindex="0" style="cursor:pointer">';
     h += '<div class="row1"><div class="svc">' + esc(p.equipamento || "Equipamento") + "</div></div>";
     h += '<div class="meta">';
     if (p.obra_local) h += "<span>Obra: <b>" + esc(p.obra_local) + "</b></span>";
@@ -659,7 +665,8 @@ function viewPreventivas() {
     if (prox) {
       h += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
     }
-    h += "</button>";
+    if (isAdmin()) h += '<div style="margin-top:10px"><button class="btn danger small" data-del-prev="' + esc(p.id) + '">Excluir</button></div>';
+    h += "</div>";
     return h;
   }).join("");
   return html;
@@ -681,6 +688,23 @@ function bindListEvents() {
   });
   c.querySelectorAll("[data-open-prev]").forEach(function (el) {
     el.addEventListener("click", function () { openPrevDetail(el.getAttribute("data-open-prev")); });
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPrevDetail(el.getAttribute("data-open-prev")); }
+    });
+  });
+  c.querySelectorAll("[data-del-peca]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = pecaById(el.getAttribute("data-del-peca"));
+      if (p) confirmDeletePeca(p);
+    });
+  });
+  c.querySelectorAll("[data-del-prev]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = prevById(el.getAttribute("data-del-prev"));
+      if (p) confirmDeletePreventiva(p);
+    });
   });
   c.querySelectorAll("[data-action]").forEach(function (el) {
     el.addEventListener("click", function () {
@@ -735,7 +759,7 @@ function renderManutDetail() {
 
   html += '<div class="actions-row">';
   html += '<button class="btn small primary" data-act="whats">Enviar no WhatsApp</button>';
-  html += '<button class="btn small ghost" data-act="edit">Editar</button>';
+  if (isAdmin()) html += '<button class="btn small ghost" data-act="edit">Editar</button>';
   if (!m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
   if (m.status !== "Concluída") html += '<button class="btn small ok" data-act="finish">Finalizar agora</button>';
   html += "</div>";
@@ -773,7 +797,7 @@ function renderManutDetail() {
   html += '<div style="margin-top:11px"><button class="btn ghost small" id="addPecaBtn">+ Registrar peça utilizada</button></div>';
   html += "</div>";
 
-  html += '<div class="actions-row"><button class="btn danger small" data-act="del">Excluir manutenção</button></div>';
+  if (isAdmin()) html += '<div class="actions-row"><button class="btn danger small" data-act="del">Excluir manutenção</button></div>';
 
   var ov = openOverlay(html);
   ov.querySelector("[data-close-overlay]").addEventListener("click", function () { openManutId = null; closeOverlay(); });
@@ -862,6 +886,48 @@ function confirmDeleteManut(m) {
       toast("Manutenção excluída.");
       return loadAll(false);
     }).catch(function (e) { toast(e.message, true); });
+  });
+}
+
+function confirmDeletePeca(p) {
+  var md = openModal("<h2>Excluir peça?</h2>" +
+    '<p style="color:var(--ink-2);margin-bottom:6px">“' + esc(p["peça"] || "") + '” sai da base compartilhada para toda a equipe.</p>' +
+    '<div class="foot"><button class="btn ghost" id="delPecaCancel">Cancelar</button><button class="btn danger" id="delPecaOk" style="background:var(--danger);color:#fff">Excluir</button></div>');
+  $("#delPecaCancel", md).addEventListener("click", closeModal);
+  $("#delPecaOk", md).addEventListener("click", function () {
+    var btn = $("#delPecaOk", md);
+    btn.disabled = true; btn.textContent = "Excluindo…";
+    api("deletePeca", { id: p.id }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao excluir.");
+      closeModal();
+      toast("Peça excluída.");
+      return loadAll(false);
+    }).then(function () {
+      if (openManutId) renderManutDetail();
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "Excluir";
+    });
+  });
+}
+function confirmDeletePreventiva(p) {
+  var md = openModal("<h2>Excluir preventiva?</h2>" +
+    '<p style="color:var(--ink-2);margin-bottom:6px">A preventiva de “' + esc(p.equipamento || "") + '” sai da base compartilhada para toda a equipe, junto com os itens a conferir dela.</p>' +
+    '<div class="foot"><button class="btn ghost" id="delPrevCancel">Cancelar</button><button class="btn danger" id="delPrevOk" style="background:var(--danger);color:#fff">Excluir</button></div>');
+  $("#delPrevCancel", md).addEventListener("click", closeModal);
+  $("#delPrevOk", md).addEventListener("click", function () {
+    var btn = $("#delPrevOk", md);
+    btn.disabled = true; btn.textContent = "Excluindo…";
+    api("deletePreventiva", { id: p.id }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao excluir.");
+      closeModal();
+      if (openPrevId && String(openPrevId) === String(p.id)) { openPrevId = null; closeOverlay(); }
+      toast("Preventiva excluída.");
+      return loadAll(false);
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "Excluir";
+    });
   });
 }
 
