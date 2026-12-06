@@ -676,7 +676,7 @@ function viewPecas() {
     if (m) h += '<div class="prev-line">' + esc(m["serviço"] || "") + (m.equipamento ? " · " + esc(m.equipamento) : "") + "</div>";
     if (det.length) h += '<div class="prev-line">' + det.join(" · ") + "</div>";
     if (p["observação"]) h += '<div class="prev-line">' + esc(p["observação"]) + "</div>";
-    if (isAdmin()) h += '<div style="margin-top:10px"><button class="btn danger small" data-del-peca="' + esc(p.id) + '">Excluir</button></div>';
+    if (isAdmin()) h += '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn ghost small" data-edit-peca="' + esc(p.id) + '">Editar</button><button class="btn danger small" data-del-peca="' + esc(p.id) + '">Excluir</button></div>';
     h += "</div>";
     return h;
   }).join("");
@@ -723,7 +723,7 @@ function viewPreventivas() {
     if (prox) {
       h += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
     }
-    if (isAdmin()) h += '<div style="margin-top:10px"><button class="btn danger small" data-del-prev="' + esc(p.id) + '">Excluir</button></div>';
+    if (isAdmin()) h += '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn ghost small" data-edit-prev="' + esc(p.id) + '">Editar</button><button class="btn danger small" data-del-prev="' + esc(p.id) + '">Excluir</button></div>';
     h += "</div>";
     return h;
   }).join("");
@@ -755,6 +755,20 @@ function bindListEvents() {
       ev.stopPropagation();
       var p = pecaById(el.getAttribute("data-del-peca"));
       if (p) confirmDeletePeca(p);
+    });
+  });
+  c.querySelectorAll("[data-edit-peca]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = pecaById(el.getAttribute("data-edit-peca"));
+      if (p) openPecaForm(null, p);
+    });
+  });
+  c.querySelectorAll("[data-edit-prev]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = prevById(el.getAttribute("data-edit-prev"));
+      if (p) openPrevForm(p);
     });
   });
   c.querySelectorAll("[data-del-prev]").forEach(function (el) {
@@ -819,6 +833,7 @@ function renderManutDetail() {
   html += '<div class="actions-row">';
   html += '<button class="btn small primary" data-act="whats">Enviar no WhatsApp</button>';
   if (isAdmin()) html += '<button class="btn small ghost" data-act="edit">Editar</button>';
+  if (isAdmin()) html += '<button class="btn small ghost" data-act="relatorio">Gerar relatório</button>';
   if (!isVisitante() && !m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
   if (!isVisitante() && m.status !== "Concluída") html += '<button class="btn small ok" data-act="finish">Finalizar agora</button>';
   html += "</div>";
@@ -877,6 +892,12 @@ function renderManutDetail() {
     b.addEventListener("click", function () {
       var a = b.getAttribute("data-act");
       if (a === "edit") openManutForm(m);
+      else if (a === "relatorio") {
+        api("addPedidoPdf", { "manutenção_id": m.id }).then(function (res) {
+          if (!res.ok) throw new Error(res.error || "Erro ao pedir o relatório.");
+          toast("Pedido enviado! A Muse vai mandar o relatório aqui no WhatsApp.");
+        }).catch(function (e) { toast(e.message, true); });
+      }
       else if (a === "whats") openWhats(m);
       else if (a === "start") {
         var fs = { status: "Em andamento" };
@@ -928,6 +949,12 @@ function renderManutDetail() {
   ov.querySelectorAll("[data-task]").forEach(function (b) {
     b.addEventListener("click", function () { toggleTask(b.getAttribute("data-task")); });
   });
+  ov.querySelectorAll("[data-edit-peca]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var p = pecaById(b.getAttribute("data-edit-peca"));
+      if (p) openPecaForm(m, p);
+    });
+  });
   var addTask = function () {
     var inp = $("#newTaskInput");
     var titulo = inp.value.trim();
@@ -956,6 +983,7 @@ function pecaRowHTML(p) {
   var h = '<div class="peca-row"><div class="p">' + esc(p["peça"] || "Peça") + ' <span class="badge origem">' + esc(p.origem || "Estoque") + "</span></div>";
   if (det.length) h += '<div class="det">' + det.join(" · ") + "</div>";
   if (p["observação"]) h += '<div class="det">' + esc(p["observação"]) + "</div>";
+  if (isAdmin()) h += '<div style="margin-top:7px"><button class="btn ghost small" data-edit-peca="' + esc(p.id) + '">Editar</button></div>';
   h += "</div>";
   return h;
 }
@@ -1222,29 +1250,35 @@ function openManutForm(m) {
   });
 }
 
-/* ---------------- Peça form ---------------- */
-function openPecaForm(m) {
+/* ---------------- Peça form (nova / editar) ---------------- */
+function openPecaForm(m, peca) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  var editando = !!peca;
+  peca = peca || { "peça": "", origem: "Estoque", rma: "", retirado_de: "", quem_retirou: "", "impede_operação": "", data: "", "observação": "" };
   var manutOpts = "";
-  if (!m) {
+  if (!m && !editando) {
     manutOpts = DB.manutencoes.map(function (x) {
       return '<option value="' + esc(x.id) + '">' + esc((x["serviço"] || "Sem serviço") + (x.equipamento ? " · " + x.equipamento : "")) + "</option>";
     }).join("");
     if (!manutOpts) { toast("Crie uma manutenção antes de registrar a peça.", true); return; }
   }
+  var origemOpts = ["Estoque", "Compra", "Retirado de outro equipamento"].map(function (o) {
+    return '<option value="' + esc(o) + '"' + (peca.origem === o ? " selected" : "") + ">" + esc(o) + "</option>";
+  }).join("");
   var md = openModal(
-    "<h2>Registrar peça utilizada</h2>" +
-    (m ? "" : '<div class="field"><label for="pManut">Manutenção</label><select id="pManut">' + manutOpts + "</select></div>") +
-    '<div class="field"><label for="pNome">Peça *</label><input id="pNome" type="text" placeholder="Ex.: Bomba do freio de elevação"></div>' +
-    '<div class="field"><label for="pOrigem">Origem</label><select id="pOrigem"><option value="Estoque">Estoque</option><option value="Compra">Compra</option><option value="Retirado de outro equipamento">Retirado de outro equipamento</option></select></div>' +
-    '<div class="field hidden" id="pRmaWrap"><label for="pRma">Número RMA</label><input id="pRma" type="text"></div>' +
+    "<h2>" + (editando ? "Editar peça utilizada" : "Registrar peça utilizada") + "</h2>" +
+    (m || editando ? "" : '<div class="field"><label for="pManut">Manutenção</label><select id="pManut">' + manutOpts + "</select></div>") +
+    '<div class="field"><label for="pNome">Peça *</label><input id="pNome" type="text" value="' + esc(peca["peça"]) + '" placeholder="Ex.: Bomba do freio de elevação"></div>' +
+    '<div class="field"><label for="pOrigem">Origem</label><select id="pOrigem">' + origemOpts + "</select></div>" +
+    '<div class="field hidden" id="pRmaWrap"><label for="pRma">Número RMA</label><input id="pRma" type="text" value="' + esc(peca.rma) + '"></div>' +
     '<div id="pRetWrap" class="hidden">' +
-      '<div class="row2"><div class="field"><label for="pRetDe">Retirado de (equipamento)</label><input id="pRetDe" type="text" placeholder="Ex.: GT-17"></div>' +
-      '<div class="field"><label for="pQuem">Quem retirou</label><input id="pQuem" type="text" value="' + esc(creds.nome) + '"></div></div>' +
-      '<div class="field"><label for="pImpede">Impede operação do equipamento de origem?</label><select id="pImpede"><option value="Não">Não</option><option value="Sim">Sim</option></select></div>' +
+      '<div class="row2"><div class="field"><label for="pRetDe">Retirado de (equipamento)</label><input id="pRetDe" type="text" value="' + esc(peca.retirado_de) + '" placeholder="Ex.: GT-17"></div>' +
+      '<div class="field"><label for="pQuem">Quem retirou</label><input id="pQuem" type="text" value="' + esc(editando ? peca.quem_retirou : creds.nome) + '"></div></div>' +
+      '<div class="field"><label for="pImpede">Impede operação do equipamento de origem?</label><select id="pImpede"><option value="Não"' + (peca["impede_operação"] === "Sim" ? "" : " selected") + '>Não</option><option value="Sim"' + (peca["impede_operação"] === "Sim" ? " selected" : "") + '>Sim</option></select></div>' +
     "</div>" +
-    '<div class="field"><label for="pObs">Observação</label><input id="pObs" type="text"></div>' +
-    '<div class="foot"><button class="btn ghost" id="pCancel">Cancelar</button><button class="btn primary" id="pSave">Registrar peça</button></div>'
+    (editando ? '<div class="field"><label for="pData">Data</label><input id="pData" type="date" value="' + toDateInput(parseDT(peca.data)) + '"></div>' : "") +
+    '<div class="field"><label for="pObs">Observação</label><input id="pObs" type="text" value="' + esc(peca["observação"]) + '"></div>' +
+    '<div class="foot"><button class="btn ghost" id="pCancel">Cancelar</button><button class="btn primary" id="pSave">' + (editando ? "Salvar" : "Registrar peça") + "</button></div>"
   );
   var origemSel = $("#pOrigem", md);
   function syncOrigem() {
@@ -1257,30 +1291,41 @@ function openPecaForm(m) {
   $("#pSave", md).addEventListener("click", function () {
     var nome = $("#pNome", md).value.trim();
     if (!nome) { toast("Informe a peça.", true); return; }
-    var rec = {
-      id: uid(),
-      "manutenção_id": m ? m.id : $("#pManut", md).value,
+    var fields = {
       "peça": nome,
       origem: origemSel.value,
       rma: origemSel.value === "Compra" ? $("#pRma", md).value.trim() : "",
       retirado_de: origemSel.value === "Retirado de outro equipamento" ? $("#pRetDe", md).value.trim() : "",
       quem_retirou: origemSel.value === "Retirado de outro equipamento" ? $("#pQuem", md).value.trim() : "",
       "impede_operação": origemSel.value === "Retirado de outro equipamento" ? $("#pImpede", md).value : "",
-      data: fmtD(new Date()),
+      data: editando ? (fromInput($("#pData", md).value, false) || peca.data || "") : fmtD(new Date()),
       "observação": $("#pObs", md).value.trim()
     };
     var btn = $("#pSave", md);
     btn.disabled = true; btn.textContent = "Salvando…";
-    api("addPeca", rec).then(function (res) {
-      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+    var p;
+    if (editando) {
+      /* A manutenção de origem não muda na edição. Se a ponte ainda não tiver
+         a ação updatePeca, ela responde erro e a mensagem dela vai pro toast. */
+      p = api("updatePeca", { id: peca.id, fields: fields }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      });
+    } else {
+      var rec = { id: uid(), "manutenção_id": m ? m.id : $("#pManut", md).value };
+      for (var k in fields) rec[k] = fields[k];
+      p = api("addPeca", rec).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      });
+    }
+    p.then(function () {
       closeModal();
-      toast("Peça registrada.");
+      toast(editando ? "Peça salva." : "Peça registrada.");
       return loadAll(false);
     }).then(function () {
       if (openManutId) renderManutDetail();
     }).catch(function (e) {
       toast(e.message, true);
-      btn.disabled = false; btn.textContent = "Registrar peça";
+      btn.disabled = false; btn.textContent = editando ? "Salvar" : "Registrar peça";
     });
   });
 }
@@ -1364,19 +1409,22 @@ function toggleItem(itemId) {
     return loadAll(false);
   }).then(function () { renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
 }
-function openPrevForm() {
+function openPrevForm(prev) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  var editando = !!prev;
+  prev = prev || { equipamento: "", obra_local: "", "começou_em": "", terminada_em: "", executantes: "", "número_os": "", "observação": "" };
+  var execSel = (prev.executantes || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   var md = openModal(
-    "<h2>Nova preventiva</h2>" +
-    '<div class="row2"><div class="field"><label for="pvEquip">Equipamento / Grua *</label><input id="pvEquip" type="text" list="gruasList" placeholder="Ex.: GT-33">' + gruasDatalistHTML() + '</div>' +
-    '<div class="field"><label for="pvObra">Obra / Local</label><input id="pvObra" type="text"></div></div>' +
-    '<div class="row2"><div class="field"><label for="pvInicio">Começou em</label><input id="pvInicio" type="datetime-local"></div>' +
-    '<div class="field"><label for="pvFim">Terminada em</label><input id="pvFim" type="datetime-local"></div></div>' +
-    '<div class="field"><label>Executantes</label><div class="chips" id="pvExec">' + respChipsHTML([]) + "</div>" + respAddLineHTML() + "</div>" +
-    '<div class="row2"><div class="field"><label for="pvOS">Nº da OS (anotação)</label><input id="pvOS" type="text"></div>' +
-    '<div class="field"><label for="pvObs">Observação</label><input id="pvObs" type="text"></div></div>' +
+    "<h2>" + (editando ? "Editar preventiva" : "Nova preventiva") + "</h2>" +
+    '<div class="row2"><div class="field"><label for="pvEquip">Equipamento / Grua *</label><input id="pvEquip" type="text" list="gruasList" value="' + esc(prev.equipamento) + '" placeholder="Ex.: GT-33">' + gruasDatalistHTML() + '</div>' +
+    '<div class="field"><label for="pvObra">Obra / Local</label><input id="pvObra" type="text" value="' + esc(prev.obra_local) + '"></div></div>' +
+    '<div class="row2"><div class="field"><label for="pvInicio">Começou em</label><input id="pvInicio" type="datetime-local" value="' + toDTInput(parseDT(prev["começou_em"])) + '"></div>' +
+    '<div class="field"><label for="pvFim">Terminada em</label><input id="pvFim" type="datetime-local" value="' + toDTInput(parseDT(prev.terminada_em)) + '"></div></div>' +
+    '<div class="field"><label>Executantes</label><div class="chips" id="pvExec">' + respChipsHTML(execSel) + "</div>" + respAddLineHTML() + "</div>" +
+    '<div class="row2"><div class="field"><label for="pvOS">Nº da OS (anotação)</label><input id="pvOS" type="text" value="' + esc(prev["número_os"]) + '"></div>' +
+    '<div class="field"><label for="pvObs">Observação</label><input id="pvObs" type="text" value="' + esc(prev["observação"]) + '"></div></div>' +
     '<p style="font-size:13.5px;color:var(--ink-3)">A próxima preventiva é calculada sozinha: término + 30 dias.</p>' +
-    '<div class="foot"><button class="btn ghost" id="pvCancel">Cancelar</button><button class="btn primary" id="pvSave">Criar preventiva</button></div>'
+    '<div class="foot"><button class="btn ghost" id="pvCancel">Cancelar</button><button class="btn primary" id="pvSave">' + (editando ? "Salvar" : "Criar preventiva") + "</button></div>"
   );
   wireRespField(md, "pvExec");
   wireObraAutoFill(md, "pvEquip", "pvObra");
@@ -1385,11 +1433,39 @@ function openPrevForm() {
     var equip = $("#pvEquip", md).value.trim();
     if (!equip) { toast("Informe o equipamento.", true); return; }
     var fim = fromInput($("#pvFim", md).value, true);
+    var execs = [];
+    md.querySelectorAll("[data-resp].on").forEach(function (ch) { execs.push(ch.getAttribute("data-resp")); });
+    var btn = $("#pvSave", md);
+    btn.disabled = true; btn.textContent = "Salvando…";
+    if (editando) {
+      /* NÃO envia próxima_preventiva: a ponte recalcula (término + 30 dias).
+         Se a ponte ainda não tiver a ação updatePreventiva, ela responde erro
+         e a mensagem dela vai pro toast, sem quebrar a tela. */
+      var fields = {
+        equipamento: equip,
+        obra_local: $("#pvObra", md).value.trim(),
+        "começou_em": fromInput($("#pvInicio", md).value, true),
+        terminada_em: fim,
+        executantes: execs.join(", "),
+        "número_os": $("#pvOS", md).value.trim(),
+        "observação": $("#pvObs", md).value.trim()
+      };
+      api("updatePreventiva", { id: prev.id, fields: fields }).then(function (res) {
+        if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+        closeModal();
+        toast("Preventiva salva.");
+        return loadAll(false);
+      }).then(function () {
+        if (openPrevId) renderPrevDetail();
+      }).catch(function (e) {
+        toast(e.message, true);
+        btn.disabled = false; btn.textContent = "Salvar";
+      });
+      return;
+    }
     var prox = "";
     var fimD = parseDT(fim);
     if (fimD) { var d = new Date(fimD); d.setDate(d.getDate() + 30); prox = fmtD(d); }
-    var execs = [];
-    md.querySelectorAll("[data-resp].on").forEach(function (ch) { execs.push(ch.getAttribute("data-resp")); });
     var rec = {
       id: uid(),
       equipamento: equip,
@@ -1402,8 +1478,6 @@ function openPrevForm() {
       "número_os": $("#pvOS", md).value.trim(),
       "observação": $("#pvObs", md).value.trim()
     };
-    var btn = $("#pvSave", md);
-    btn.disabled = true; btn.textContent = "Salvando…";
     api("addPreventiva", rec).then(function (res) {
       if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
       closeModal();
