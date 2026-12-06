@@ -157,6 +157,7 @@
   .badge.st-andamento{background:var(--info-soft);color:var(--info)}
   .badge.st-concluida{background:var(--ok-soft);color:var(--ok)}
   .badge.origem{background:var(--surface-2);color:var(--ink-2);text-transform:none;letter-spacing:0;font-size:13px}
+  .badge.leitura{background:var(--warn-soft);color:var(--warn);margin-top:3px}
   .badge.atraso{background:var(--danger-soft);color:var(--danger)}
   .badge.hoje{background:var(--warn-soft);color:var(--warn)}
   .next-prev{
@@ -267,7 +268,7 @@
         <option value="">Selecione seu nome…</option>
       </select>
     </div>
-    <div class="field">
+    <div class="field" id="senhaField">
       <label for="loginSenha">Senha</label>
       <input type="password" id="loginSenha" autocomplete="current-password" required placeholder="Sua senha">
     </div>
@@ -281,6 +282,7 @@
     <div class="who">
       <div class="name" id="whoName">—</div>
       <div class="role">Manutenções · base compartilhada</div>
+      <span class="badge leitura hidden" id="roBadge">Somente leitura</span>
     </div>
     <button class="icon-btn" id="refreshBtn" title="Atualizar" aria-label="Atualizar">
       <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
@@ -307,15 +309,17 @@
 
 <script>
 "use strict";
-var API = "https://script.google.com/macros/s/AKfycbwApMUCC4POucm8QD7L6GH0Pm1UVG9RjeOklB9wh6p75b-RWhQ0k0Z0Ah4F8bs1FogD5A/exec";
+var API = "https://script.google.com/macros/s/AKfycbxpezlRRoW4RvIeldedCpohcCCS0ddj1FjH4wA9s5zUD0vC6BaOs5k2XdsbkWxDKRS3Ng/exec";
 var TEAM = ["Taynan","Alexsander das Dores","João Gabriel","Felix da Luz","Mateus Antônio","Lucio Torres","Bruno Souza"];
+/* Nomes da tela de login: a equipe + os acessos novos (Erika Souza, Gerencia, Mecanica Geral e o acesso Visitante, somente leitura). */
+var LOGIN_NAMES = TEAM.concat(["Erika Souza","Gerencia","Mecanica Geral","Visitante"]);
 var TIPOS = ["Corretiva","Preventiva","Mobilização"];
 var STATUS = ["Planejada","Pendente","Em andamento","Concluída"];
 
 var creds = null;
 try { creds = JSON.parse(localStorage.getItem("manut_equipe_login") || "null"); } catch (e) { creds = null; }
 
-var DB = { manutencoes: [], tarefas: [], pecas: [], preventivas: [], itens: [] };
+var DB = { manutencoes: [], tarefas: [], pecas: [], preventivas: [], itens: [], gruas: [] };
 var currentTab = "manutencoes";
 var searchTerm = "";
 
@@ -415,6 +419,7 @@ function loadAll(showSpin) {
     DB.pecas = res.pecas || [];
     DB.preventivas = res.preventivas || [];
     DB.itens = res.itens || [];
+    DB.gruas = res.gruas || [];
     render();
   }).catch(function (e) {
     toast("Não foi possível atualizar: " + e.message, true);
@@ -441,23 +446,75 @@ function itensOf(pid) {
 }
 function isDone(v) { return norm(v) === "sim"; }
 function isAdmin() { return !!(creds && creds.admin === true); }
+/* Papel devolvido pela ponte no login: "admin", "executante" ou "visitante".
+   Visitante é somente leitura: nenhum controle que muda dado aparece para ele. */
+function isVisitante() { return !!(creds && creds.papel === "visitante"); }
 function pecaById(id) {
   for (var i = 0; i < DB.pecas.length; i++) if (String(DB.pecas[i].id) === String(id)) return DB.pecas[i];
   return null;
 }
+/* Gruas: espelho do Controle Operacional que a ponte devolve no list.
+   obraDaGrua acha a obra/local da GT digitada (sem acento/maiúscula). */
+function obraDaGrua(gt) {
+  var alvo = norm(gt);
+  if (!alvo) return "";
+  for (var i = 0; i < DB.gruas.length; i++) {
+    if (norm(DB.gruas[i].gt) === alvo) return DB.gruas[i].obra_local || "";
+  }
+  return "";
+}
+function gruasDatalistHTML() {
+  if (!DB.gruas.length) return "";
+  return '<datalist id="gruasList">' + DB.gruas.map(function (g) {
+    return '<option value="' + esc(g.gt || "") + '">' + esc(g.obra_local || "") + "</option>";
+  }).join("") + "</datalist>";
+}
+/* Ao digitar/escolher a GT, preenche a obra/local sozinha — só quando o campo
+   está vazio ou ainda guarda o valor que nós mesmos preenchemos. Uma obra
+   digitada ou corrigida à mão nunca é apagada nem trocada. */
+function wireObraAutoFill(md, equipId, obraId) {
+  var eq = md.querySelector("#" + equipId);
+  var ob = md.querySelector("#" + obraId);
+  if (!eq || !ob) return;
+  var autoVal = null;
+  function tryFill() {
+    var obra = obraDaGrua(eq.value);
+    if (!obra) return;
+    var cur = ob.value.trim();
+    if (cur === "" || (autoVal !== null && cur === autoVal)) {
+      ob.value = obra;
+      autoVal = obra;
+    }
+  }
+  eq.addEventListener("input", tryFill);
+  eq.addEventListener("change", tryFill);
+  tryFill();
+}
 
 /* ---------------- Login ---------------- */
+function syncSenhaField() {
+  var isVisitanteLogin = $("#loginNome").value === "Visitante";
+  var field = $("#senhaField");
+  var input = $("#loginSenha");
+  if (field) field.classList.toggle("hidden", isVisitanteLogin);
+  if (input) {
+    input.required = !isVisitanteLogin;
+    if (isVisitanteLogin) input.value = "";
+  }
+}
+$("#loginNome").addEventListener("change", syncSenhaField);
 function showLogin() {
   $("#appView").classList.add("hidden");
   $("#loginView").classList.remove("hidden");
   var sel = $("#loginNome");
   if (sel.options.length <= 1) {
-    TEAM.forEach(function (n) {
+    LOGIN_NAMES.forEach(function (n) {
       var o = document.createElement("option");
       o.value = n; o.textContent = n;
       sel.appendChild(o);
     });
   }
+  syncSenhaField();
 }
 function doLogout() {
   creds = null;
@@ -468,7 +525,7 @@ function doLogout() {
 $("#loginForm").addEventListener("submit", function (ev) {
   ev.preventDefault();
   var nome = $("#loginNome").value;
-  var senha = $("#loginSenha").value;
+  var senha = nome === "Visitante" ? "" : $("#loginSenha").value;
   var err = $("#loginErr");
   var btn = $("#loginBtn");
   err.classList.add("hidden");
@@ -477,7 +534,7 @@ $("#loginForm").addEventListener("submit", function (ev) {
     .then(function (r) { return r.json(); })
     .then(function (res) {
       if (!res.ok) throw new Error(res.error || "Nome ou senha inválidos.");
-      creds = { nome: res.nome, senha: senha, admin: res.admin === true };
+      creds = { nome: res.nome, senha: senha, admin: res.admin === true, papel: res.papel || "" };
       try { localStorage.setItem("manut_equipe_login", JSON.stringify(creds)); } catch (e) {}
       $("#loginSenha").value = "";
       enterApp();
@@ -492,6 +549,7 @@ function enterApp() {
   $("#loginView").classList.add("hidden");
   $("#appView").classList.remove("hidden");
   $("#whoName").textContent = creds.nome;
+  $("#roBadge").classList.toggle("hidden", !isVisitante());
   $("#tabContent").innerHTML = '<div class="loading-box"><div class="spinner"></div>Carregando a base compartilhada…</div>';
   loadAll(false);
 }
@@ -558,7 +616,7 @@ function toolbarHTML(addLabel, addAction) {
     '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>' +
     '<input type="search" id="searchInput" placeholder="Buscar por serviço, equipamento ou obra…" value="' + esc(searchTerm) + '">' +
     "</div>" +
-    '<button class="btn primary fab-add" data-action="' + addAction + '">' + addLabel + "</button></div>";
+    (isVisitante() ? "" : '<button class="btn primary fab-add" data-action="' + addAction + '">' + addLabel + "</button>") + "</div>";
 }
 function matchSearch(m) {
   if (!searchTerm) return true;
@@ -754,14 +812,15 @@ function renderManutDetail() {
   if (!m) { closeOverlay(); return; }
   var tasks = tasksOf(m.id);
   var pcs = pecasOf(m.id);
-  var tt = m.tempo_total || tempoTotal(m["começou_em"], m["finalizada_em"]);
+  var tt = tempoTotal(m["começou_em"], m["finalizada_em"]) || m.tempo_total || "";
   var html = '<div class="ov-head">' + backBtnHTML() + "<h2>" + esc(m["serviço"] || "Manutenção") + "</h2>" + statusBadge(m.status) + "</div>";
 
+  if (isVisitante()) html += '<div style="margin-bottom:11px"><span class="badge leitura">Somente leitura</span></div>';
   html += '<div class="actions-row">';
   html += '<button class="btn small primary" data-act="whats">Enviar no WhatsApp</button>';
   if (isAdmin()) html += '<button class="btn small ghost" data-act="edit">Editar</button>';
-  if (!m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
-  if (m.status !== "Concluída") html += '<button class="btn small ok" data-act="finish">Finalizar agora</button>';
+  if (!isVisitante() && !m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
+  if (!isVisitante() && m.status !== "Concluída") html += '<button class="btn small ok" data-act="finish">Finalizar agora</button>';
   html += "</div>";
 
   html += '<div class="panel"><h3>Informações</h3><dl class="kv">';
@@ -771,30 +830,39 @@ function renderManutDetail() {
   if (m.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(m.obra_local) + "</dd>";
   if (m["responsáveis"]) html += "<dt>Responsáveis</dt><dd>" + esc(m["responsáveis"]) + "</dd>";
   if (m.data_prevista) html += "<dt>Data prevista</dt><dd>" + fmtDval(m.data_prevista) + "</dd>";
-  if (m["número_os"]) html += "<dt>Nº da OS</dt><dd>" + esc(m["número_os"]) + "</dd>";
-  if (m["começou_em"]) html += "<dt>Começou em</dt><dd>" + fmtDTval(m["começou_em"]) + "</dd>";
-  if (m["finalizada_em"]) html += "<dt>Finalizada em</dt><dd>" + fmtDTval(m["finalizada_em"]) + "</dd>";
-  if (tt) html += "<dt>Tempo total</dt><dd>" + esc(tt) + "</dd>";
   html += "</dl></div>";
+
+  /* Execução: Nº da OS, início e término — qualquer usuário logado preenche
+     aqui, sem abrir o Editar (que é só do admin). Salva via updateExecucao. */
+  var ro = isVisitante();
+  html += '<div class="panel"><h3>Execução</h3>' +
+    '<div class="field"><label for="execOS">Nº da OS</label><input id="execOS" type="text" value="' + esc(m["número_os"] || "") + '" placeholder="Nº gerado no sistema da empresa"' + (ro ? " disabled" : "") + '></div>' +
+    '<div class="field"><label for="execInicio">Começou em</label><input id="execInicio" type="datetime-local" value="' + toDTInput(parseDT(m["começou_em"])) + '"' + (ro ? " disabled" : "") + '></div>' +
+    '<div class="field"><label for="execFim">Finalizada em</label><input id="execFim" type="datetime-local" value="' + toDTInput(parseDT(m["finalizada_em"])) + '"' + (ro ? " disabled" : "") + '></div>' +
+    '<p style="font-size:14.5px;color:var(--ink-2);margin-bottom:12px">Tempo total: <b id="execTempo">' + esc(tt || "—") + "</b></p>" +
+    (ro ? "" : '<button class="btn primary" id="execSave">Salvar</button>') + '</div>';
 
   /* Tasks */
   html += '<div class="panel"><h3>Tarefas (' + tasks.filter(function (t) { return isDone(t.feita); }).length + "/" + tasks.length + ")</h3>";
-  if (!tasks.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhuma tarefa ainda. Adicione abaixo — a lista é compartilhada com toda a equipe.</p>';
+  if (!tasks.length) html += '<p style="color:var(--ink-3);font-size:14.5px">' + (ro ? "Nenhuma tarefa nesta manutenção." : "Nenhuma tarefa ainda. Adicione abaixo — a lista é compartilhada com toda a equipe.") + "</p>";
   tasks.forEach(function (t) {
     var done = isDone(t.feita);
-    html += '<div class="task-row"><button class="task-check' + (done ? " done" : "") + '" data-task="' + esc(t.id) + '" aria-label="Marcar tarefa">' + checkSVG() + '</button>' +
+    var check = ro
+      ? '<span class="task-check' + (done ? " done" : "") + '" aria-hidden="true">' + checkSVG() + "</span>"
+      : '<button class="task-check' + (done ? " done" : "") + '" data-task="' + esc(t.id) + '" aria-label="Marcar tarefa">' + checkSVG() + "</button>";
+    html += '<div class="task-row">' + check +
       '<div class="task-txt"><div class="t' + (done ? " done" : "") + '">' + esc(t["título"]) + "</div>" +
       (done && t.quem_fez ? '<div class="who">Feita por ' + esc(t.quem_fez) + (t.feito_em ? " · " + fmtDTval(t.feito_em) : "") + "</div>" : "") +
       "</div></div>";
   });
-  html += '<div class="add-line"><input type="text" id="newTaskInput" placeholder="Nova tarefa…"><button class="btn primary" id="addTaskBtn">Adicionar</button></div>';
+  if (!ro) html += '<div class="add-line"><input type="text" id="newTaskInput" placeholder="Nova tarefa…"><button class="btn primary" id="addTaskBtn">Adicionar</button></div>';
   html += "</div>";
 
   /* Peças */
   html += '<div class="panel"><h3>Peças utilizadas (' + pcs.length + ")</h3>";
   if (!pcs.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhuma peça registrada nesta manutenção.</p>';
   pcs.forEach(function (p) { html += pecaRowHTML(p); });
-  html += '<div style="margin-top:11px"><button class="btn ghost small" id="addPecaBtn">+ Registrar peça utilizada</button></div>';
+  if (!ro) html += '<div style="margin-top:11px"><button class="btn ghost small" id="addPecaBtn">+ Registrar peça utilizada</button></div>';
   html += "</div>";
 
   if (isAdmin()) html += '<div class="actions-row"><button class="btn danger small" data-act="del">Excluir manutenção</button></div>';
@@ -806,9 +874,51 @@ function renderManutDetail() {
       var a = b.getAttribute("data-act");
       if (a === "edit") openManutForm(m);
       else if (a === "whats") openWhats(m);
-      else if (a === "start") quickUpdate(m, { "começou_em": nowStr(), status: "Em andamento" });
-      else if (a === "finish") quickUpdate(m, { "finalizada_em": nowStr(), status: "Concluída" });
+      else if (a === "start") {
+        var fs = { status: "Em andamento" };
+        if (!m["começou_em"]) fs["começou_em"] = nowStr();
+        quickUpdate(m, fs);
+      }
+      else if (a === "finish") {
+        var ff = { status: "Concluída" };
+        if (!m["finalizada_em"]) ff["finalizada_em"] = nowStr();
+        quickUpdate(m, ff);
+      }
       else if (a === "del") confirmDeleteManut(m);
+    });
+  });
+  var execIni = ov.querySelector("#execInicio");
+  var execFim = ov.querySelector("#execFim");
+  var execTempoEl = ov.querySelector("#execTempo");
+  function updExecTempo() {
+    var t = tempoTotal(fromInput(execIni.value, true), fromInput(execFim.value, true));
+    execTempoEl.textContent = t || "—";
+  }
+  execIni.addEventListener("input", updExecTempo);
+  execIni.addEventListener("change", updExecTempo);
+  execFim.addEventListener("input", updExecTempo);
+  execFim.addEventListener("change", updExecTempo);
+  var execSaveBtn = ov.querySelector("#execSave");
+  if (execSaveBtn) execSaveBtn.addEventListener("click", function () {
+    var btn = ov.querySelector("#execSave");
+    var fields = {
+      "número_os": ov.querySelector("#execOS").value.trim(),
+      "começou_em": fromInput(execIni.value, true),
+      "finalizada_em": fromInput(execFim.value, true)
+    };
+    btn.disabled = true; btn.textContent = "Salvando…";
+    api("updateExecucao", { id: m.id, fields: fields }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      var novo = {};
+      for (var k in m) novo[k] = m[k];
+      for (var k2 in fields) novo[k2] = fields[k2];
+      return ensurePreventiva(novo);
+    }).then(function () {
+      toast("Execução salva.");
+      return loadAll(false);
+    }).then(function () { renderManutDetail(); }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = "Salvar";
     });
   });
   ov.querySelectorAll("[data-task]").forEach(function (b) {
@@ -825,9 +935,10 @@ function renderManutDetail() {
       return loadAll(false);
     }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
   };
-  $("#addTaskBtn").addEventListener("click", addTask);
-  $("#newTaskInput").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addTask(); } });
-  $("#addPecaBtn").addEventListener("click", function () { openPecaForm(m); });
+  var addTaskBtn = $("#addTaskBtn"), newTaskInput = $("#newTaskInput"), addPecaBtn = $("#addPecaBtn");
+  if (addTaskBtn) addTaskBtn.addEventListener("click", addTask);
+  if (newTaskInput) newTaskInput.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addTask(); } });
+  if (addPecaBtn) addPecaBtn.addEventListener("click", function () { openPecaForm(m); });
 }
 function pecaRowHTML(p) {
   var det = [];
@@ -845,6 +956,7 @@ function pecaRowHTML(p) {
   return h;
 }
 function toggleTask(taskId) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var t = null;
   for (var i = 0; i < DB.tarefas.length; i++) if (String(DB.tarefas[i].id) === String(taskId)) t = DB.tarefas[i];
   if (!t) return;
@@ -856,12 +968,12 @@ function toggleTask(taskId) {
   }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
 }
 function quickUpdate(m, fields) {
-  var merged = {
-    "começou_em": fields["começou_em"] != null ? fields["começou_em"] : (m["começou_em"] || ""),
-    "finalizada_em": fields["finalizada_em"] != null ? fields["finalizada_em"] : (m["finalizada_em"] || "")
-  };
-  fields.tempo_total = tempoTotal(merged["começou_em"], merged["finalizada_em"]);
-  api("updateManutencao", { id: m.id, fields: fields }).then(function (res) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  /* Iniciar/Finalizar passam pela ação updateExecucao da ponte, liberada para
+     qualquer usuário logado (updateManutencao é só do admin). Se a ponte ainda
+     for a antiga, ela responde erro ("ação desconhecida") e a mensagem dela
+     aparece no toast, sem quebrar a tela. */
+  api("updateExecucao", { id: m.id, fields: fields }).then(function (res) {
     if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
     var novo = {};
     for (var k in m) novo[k] = m[k];
@@ -1020,6 +1132,7 @@ function wireRespField(md, chipsId) {
   if (inp) inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addName(); } });
 }
 function openManutForm(m) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var editando = !!m;
   m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "" };
   var respSel = (m["responsáveis"] || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
@@ -1030,25 +1143,21 @@ function openManutForm(m) {
     '<div class="field"><label for="fServico">Serviço *</label><input id="fServico" type="text" value="' + esc(m["serviço"]) + '" placeholder="Ex.: Trocar bomba do freio de elevação"></div>' +
     '<div class="row2"><div class="field"><label for="fTipo">Tipo</label><select id="fTipo">' + tipoOpts + '</select></div>' +
     '<div class="field"><label for="fStatus">Status</label><select id="fStatus">' + stOpts + "</select></div></div>" +
-    '<div class="row2"><div class="field"><label for="fEquip">Equipamento / Grua</label><input id="fEquip" type="text" value="' + esc(m.equipamento) + '" placeholder="Ex.: GT-33"></div>' +
+    '<div class="row2"><div class="field"><label for="fEquip">Equipamento / Grua</label><input id="fEquip" type="text" list="gruasList" value="' + esc(m.equipamento) + '" placeholder="Ex.: GT-33">' + gruasDatalistHTML() + '</div>' +
     '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
     '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div>" + respAddLineHTML() + "</div>" +
-    '<div class="row2"><div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
-    '<div class="field"><label for="fOS">Nº da OS (anotação)</label><input id="fOS" type="text" value="' + esc(m["número_os"]) + '" placeholder="Nº gerado no sistema da empresa"></div></div>' +
-    '<div class="row2"><div class="field"><label for="fInicio">Começou em</label><input id="fInicio" type="datetime-local" value="' + toDTInput(parseDT(m["começou_em"])) + '"></div>' +
-    '<div class="field"><label for="fFim">Finalizada em</label><input id="fFim" type="datetime-local" value="' + toDTInput(parseDT(m["finalizada_em"])) + '"></div></div>' +
-    '<p style="font-size:13.5px;color:var(--ink-3)">O tempo total é calculado sozinho a partir do início e do término. Preventiva com término preenchido entra na aba Preventivas, com a próxima para 30 dias depois.</p>' +
+    '<div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
+    '<p style="font-size:13.5px;color:var(--ink-3)">Nº da OS, início e término ficam na seção Execução do detalhe da manutenção. Preventiva com término preenchido entra na aba Preventivas, com a próxima para 30 dias depois.</p>' +
     '<div class="foot"><button class="btn ghost" id="fCancel">Cancelar</button><button class="btn primary" id="fSave">' + (editando ? "Salvar" : "Criar manutenção") + "</button></div>"
   );
   wireRespField(md, "fResp");
+  wireObraAutoFill(md, "fEquip", "fObra");
   $("#fCancel", md).addEventListener("click", closeModal);
   $("#fSave", md).addEventListener("click", function () {
     var servico = $("#fServico", md).value.trim();
     if (!servico) { toast("Informe o serviço.", true); return; }
     var resp = [];
     md.querySelectorAll("[data-resp].on").forEach(function (ch) { resp.push(ch.getAttribute("data-resp")); });
-    var inicio = fromInput($("#fInicio", md).value, true);
-    var fim = fromInput($("#fFim", md).value, true);
     var fields = {
       "serviço": servico,
       tipo: $("#fTipo", md).value,
@@ -1056,11 +1165,7 @@ function openManutForm(m) {
       equipamento: $("#fEquip", md).value.trim(),
       obra_local: $("#fObra", md).value.trim(),
       "responsáveis": resp.join(", "),
-      data_prevista: fromInput($("#fPrevista", md).value, false),
-      "começou_em": inicio,
-      "finalizada_em": fim,
-      tempo_total: tempoTotal(inicio, fim),
-      "número_os": $("#fOS", md).value.trim()
+      data_prevista: fromInput($("#fPrevista", md).value, false)
     };
     var btn = $("#fSave", md);
     btn.disabled = true; btn.textContent = "Salvando…";
@@ -1095,6 +1200,7 @@ function openManutForm(m) {
 
 /* ---------------- Peça form ---------------- */
 function openPecaForm(m) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var manutOpts = "";
   if (!m) {
     manutOpts = DB.manutencoes.map(function (x) {
@@ -1186,15 +1292,20 @@ function renderPrevDetail() {
   html += "</dl></div>";
 
   html += '<div class="panel"><h3>Itens a conferir na próxima preventiva (' + itens.filter(function (i) { return isDone(i.conferido); }).length + "/" + itens.length + ")</h3>";
-  if (!itens.length) html += '<p style="color:var(--ink-3);font-size:14.5px">Nenhum item ainda. Adicione abaixo o que precisa ser conferido.</p>';
+  var roPrev = isVisitante();
+  if (roPrev) html += '<div style="margin-bottom:11px"><span class="badge leitura">Somente leitura</span></div>';
+  if (!itens.length) html += '<p style="color:var(--ink-3);font-size:14.5px">' + (roPrev ? "Nenhum item nesta preventiva." : "Nenhum item ainda. Adicione abaixo o que precisa ser conferido.") + "</p>";
   itens.forEach(function (it) {
     var done = isDone(it.conferido);
-    html += '<div class="item-row"><button class="task-check' + (done ? " done" : "") + '" data-item="' + esc(it.id) + '" aria-label="Conferir item">' + checkSVG() + '</button>' +
+    var check = roPrev
+      ? '<span class="task-check' + (done ? " done" : "") + '" aria-hidden="true">' + checkSVG() + "</span>"
+      : '<button class="task-check' + (done ? " done" : "") + '" data-item="' + esc(it.id) + '" aria-label="Conferir item">' + checkSVG() + "</button>";
+    html += '<div class="item-row">' + check +
       '<div class="task-txt"><div class="t' + (done ? " done" : "") + '">' + esc(it.item) + "</div>" +
       (done && it.quem_conferiu ? '<div class="who">Conferido por ' + esc(it.quem_conferiu) + (it.conferido_em ? " · " + fmtDTval(it.conferido_em) : "") + "</div>" : "") +
       "</div></div>";
   });
-  html += '<div class="add-line"><input type="text" id="newItemInput" placeholder="Novo item a conferir…"><button class="btn primary" id="addItemBtn">Adicionar</button></div>';
+  if (!roPrev) html += '<div class="add-line"><input type="text" id="newItemInput" placeholder="Novo item a conferir…"><button class="btn primary" id="addItemBtn">Adicionar</button></div>';
   html += "</div>";
 
   var ov = openOverlay(html);
@@ -1213,10 +1324,12 @@ function renderPrevDetail() {
       return loadAll(false);
     }).then(function () { renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
   };
-  $("#addItemBtn").addEventListener("click", addItem);
-  $("#newItemInput").addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addItem(); } });
+  var addItemBtn = $("#addItemBtn"), newItemInput = $("#newItemInput");
+  if (addItemBtn) addItemBtn.addEventListener("click", addItem);
+  if (newItemInput) newItemInput.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addItem(); } });
 }
 function toggleItem(itemId) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var it = null;
   for (var i = 0; i < DB.itens.length; i++) if (String(DB.itens[i].id) === String(itemId)) it = DB.itens[i];
   if (!it) return;
@@ -1228,9 +1341,10 @@ function toggleItem(itemId) {
   }).then(function () { renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
 }
 function openPrevForm() {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var md = openModal(
     "<h2>Nova preventiva</h2>" +
-    '<div class="row2"><div class="field"><label for="pvEquip">Equipamento / Grua *</label><input id="pvEquip" type="text" placeholder="Ex.: GT-33"></div>' +
+    '<div class="row2"><div class="field"><label for="pvEquip">Equipamento / Grua *</label><input id="pvEquip" type="text" list="gruasList" placeholder="Ex.: GT-33">' + gruasDatalistHTML() + '</div>' +
     '<div class="field"><label for="pvObra">Obra / Local</label><input id="pvObra" type="text"></div></div>' +
     '<div class="row2"><div class="field"><label for="pvInicio">Começou em</label><input id="pvInicio" type="datetime-local"></div>' +
     '<div class="field"><label for="pvFim">Terminada em</label><input id="pvFim" type="datetime-local"></div></div>' +
@@ -1241,6 +1355,7 @@ function openPrevForm() {
     '<div class="foot"><button class="btn ghost" id="pvCancel">Cancelar</button><button class="btn primary" id="pvSave">Criar preventiva</button></div>'
   );
   wireRespField(md, "pvExec");
+  wireObraAutoFill(md, "pvEquip", "pvObra");
   $("#pvCancel", md).addEventListener("click", closeModal);
   $("#pvSave", md).addEventListener("click", function () {
     var equip = $("#pvEquip", md).value.trim();
