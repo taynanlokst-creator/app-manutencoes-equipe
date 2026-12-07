@@ -699,20 +699,40 @@ function prevStatusBadge(p) {
   if (st === "resolvida") return '<span class="badge st-resolvida">Resolvida</span>';
   return '<span class="badge st-aguardando">Aguardando</span>';
 }
-/* Abrir preventiva: só admin. A ponte cria a manutenção Tipo Preventiva a
-   partir do plano e copia os itens não conferidos como tarefas; recusa se já
-   houver preventiva aberta para o equipamento. Erro vai pro toast, sem criar nada. */
+/* Preventiva aberta do equipamento: Tipo Preventiva com status diferente de
+   Concluída, na lista de manutenções já carregada no app (sem ir na ponte). */
+function existePreventivaAberta(equipamento) {
+  var eq = norm(equipamento);
+  if (!eq) return false;
+  return DB.manutencoes.some(function (m) {
+    return norm(m.tipo) === "preventiva" && norm(m.equipamento) === eq && norm(m.status) !== "concluida";
+  });
+}
+/* Abrir preventiva: só admin. Não cria nada na hora — abre o formulário de
+   criar manutenção já preenchido com os dados do plano (equipamento, obra,
+   data prevista = próxima_preventiva, executantes, tipo Preventiva, status
+   Pendente e os itens não conferidos como tarefas), para trocar data,
+   executantes e tarefas antes de salvar. A manutenção só é criada ao salvar. */
 function abrirPreventivaDoPlano(p) {
   if (!isAdmin()) return;
-  api("abrirPreventiva", { id: p.id }).then(function (res) {
-    if (!res.ok) throw new Error(res.error || "Não foi possível abrir a preventiva.");
-    toast("Preventiva aberta na aba Manutenções.");
-    return loadAll(false);
-  }).then(function () {
-    currentTab = "manutencoes";
-    document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-tab") === "manutencoes"); });
-    render();
-  }).catch(function (e) { toast(e.message, true); });
+  if (existePreventivaAberta(p.equipamento)) {
+    toast("Já existe uma preventiva aberta para este equipamento.", true);
+    return;
+  }
+  var tarefas = itensOf(p.id).filter(function (i) { return !isDone(i.conferido); })
+    .map(function (i) { return i.item || ""; })
+    .filter(function (t) { return t.trim(); });
+  openManutForm({
+    "serviço": "Preventiva " + (p.equipamento || ""),
+    tipo: "Preventiva",
+    status: "Pendente",
+    equipamento: p.equipamento || "",
+    obra_local: p.obra_local || "",
+    "responsáveis": p.executantes || "",
+    data_prevista: p["próxima_preventiva"] || "",
+    "começou_em": "", "finalizada_em": "", "número_os": "",
+    equipamento_parado: "", data_parada: ""
+  }, tarefas, true);
 }
 /* Marcar como resolvida: só admin. Mesma assinatura de updatePreventiva usada
    no formulário de editar preventiva: api("updatePreventiva", { id, fields }). */
@@ -898,6 +918,10 @@ function renderManutDetail() {
   if (isVisitante()) html += '<div style="margin-bottom:11px"><span class="badge leitura">Somente leitura</span></div>';
   html += '<div class="actions-row">';
   html += '<button class="btn small primary" data-act="whats">Enviar no WhatsApp</button>';
+  /* Solicitar OS: só aparece enquanto a manutenção não tem número de OS.
+     Não abre OS em lugar nenhum — abre a janela de edição do WhatsApp com
+     o texto da solicitação pronto (a OS só é aberta no sistema da empresa). */
+  if (!String(m["número_os"] || "").trim()) html += '<button class="btn small" data-act="solicitar-os">Solicitar OS</button>';
   if (isAdmin()) html += '<button class="btn small ghost" data-act="edit">Editar</button>';
   if (isAdmin()) html += '<button class="btn small ghost" data-act="relatorio">Gerar relatório</button>';
   if (!isVisitante() && !m["começou_em"] && m.status !== "Concluída") html += '<button class="btn small" data-act="start">Iniciar agora</button>';
@@ -965,6 +989,7 @@ function renderManutDetail() {
         }).catch(function (e) { toast(e.message, true); });
       }
       else if (a === "whats") openWhats(m);
+      else if (a === "solicitar-os") openSolicitarOS(m);
       else if (a === "start") {
         var fs = { status: "Em andamento" };
         if (!m["começou_em"]) fs["começou_em"] = nowStr();
@@ -1261,13 +1286,27 @@ function wireRespField(md, chipsId) {
   if (btn) btn.addEventListener("click", addName);
   if (inp) inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addName(); } });
 }
-function openManutForm(m) {
+/* Formulário de manutenção (nova / editar). Quando tarefasIniciais é um array,
+   o formulário vem do plano de preventiva: mostra a lista de tarefas
+   pré-preenchida (editável: dá para trocar o texto, remover e adicionar) e,
+   ao criar, grava essas tarefas com addTask depois do addManutencao. doPlano
+   marca essa origem e liga a checagem de duplicata no salvar. */
+function openManutForm(m, tarefasIniciais, doPlano) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
-  var editando = !!m;
+  var editando = !!m && !doPlano;
   m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "", equipamento_parado: "", data_parada: "" };
   var respSel = (m["responsáveis"] || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   var tipoOpts = TIPOS.map(function (t) { return '<option value="' + t + '"' + (m.tipo === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
   var stOpts = STATUS.map(function (t) { return '<option value="' + t + '"' + (m.status === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
+  var tarefasHTML = "";
+  if (Array.isArray(tarefasIniciais)) {
+    tarefasHTML =
+      '<div class="field"><label>Tarefas</label><div id="fTarefasList">' +
+      tarefasIniciais.map(function (t) {
+        return '<div class="add-line" style="margin-top:0;margin-bottom:8px"><input type="text" class="fTaskInput" value="' + esc(t) + '"><button type="button" class="btn ghost small fDelTask">Remover</button></div>';
+      }).join("") +
+      '</div><div class="add-line" style="margin-top:0"><input type="text" id="fNewTask" placeholder="Nova tarefa…"><button type="button" class="btn primary" id="fAddTask">Adicionar</button></div></div>';
+  }
   var md = openModal(
     "<h2>" + (editando ? "Editar manutenção" : "Nova manutenção") + "</h2>" +
     '<div class="field"><label for="fServico">Serviço *</label><input id="fServico" type="text" value="' + esc(m["serviço"]) + '" placeholder="Ex.: Trocar bomba do freio de elevação"></div>' +
@@ -1277,6 +1316,7 @@ function openManutForm(m) {
     '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
     '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div>" + respAddLineHTML() + "</div>" +
     '<div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
+    tarefasHTML +
     '<div id="fCorretivaWrap" class="' + (m.tipo === "Corretiva" ? "" : "hidden") + '">' +
     '<div class="field"><label for="fParado">Equipamento parado?</label><select id="fParado"><option value="Não"' + (m.equipamento_parado !== "Sim" ? " selected" : "") + '>Não</option><option value="Sim"' + (m.equipamento_parado === "Sim" ? " selected" : "") + '>Sim</option></select></div>' +
     '<div class="field' + (m.equipamento_parado === "Sim" ? "" : " hidden") + '" id="fParadaWrap"><label for="fParada">Data e hora da parada</label><input id="fParada" type="datetime-local" value="' + toDTInput(parseDT(m.data_parada)) + '"></div>' +
@@ -1286,6 +1326,28 @@ function openManutForm(m) {
   );
   wireRespField(md, "fResp");
   wireObraAutoFill(md, "fEquip", "fObra");
+  /* Lista de tarefas pré-preenchida (só no formulário aberto do plano):
+     remover uma tarefa, ou adicionar outra pelo campo abaixo. */
+  if (Array.isArray(tarefasIniciais)) {
+    md.querySelectorAll(".fDelTask").forEach(function (b) {
+      b.addEventListener("click", function () { b.parentElement.remove(); });
+    });
+    var addTaskForm = function () {
+      var inp = $("#fNewTask", md);
+      var titulo = inp.value.trim();
+      if (!titulo) return;
+      var row = document.createElement("div");
+      row.className = "add-line";
+      row.style.marginTop = "0";
+      row.style.marginBottom = "8px";
+      row.innerHTML = '<input type="text" class="fTaskInput" value="' + esc(titulo) + '"><button type="button" class="btn ghost small fDelTask">Remover</button>';
+      row.querySelector(".fDelTask").addEventListener("click", function () { row.remove(); });
+      $("#fTarefasList", md).appendChild(row);
+      inp.value = ""; inp.focus();
+    };
+    $("#fAddTask", md).addEventListener("click", addTaskForm);
+    $("#fNewTask", md).addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); addTaskForm(); } });
+  }
   /* Equipamento parado / data da parada: só aparecem quando o tipo é Corretiva;
      a data e hora da parada só aparece quando a resposta é Sim. */
   var fTipoSel = $("#fTipo", md), fParadoSel = $("#fParado", md);
@@ -1317,6 +1379,13 @@ function openManutForm(m) {
       fields.equipamento_parado = $("#fParado", md).value;
       fields.data_parada = fields.equipamento_parado === "Sim" ? fromInput($("#fParada", md).value, true) : "";
     }
+    /* Checagem de duplicata reforçada no salvar (form aberto do plano): se
+       entre abrir e salvar surgiu uma preventiva aberta do equipamento (ou o
+       usuário trocou o equipamento/tipo no formulário), aborta o save. */
+    if (!editando && doPlano && fields.tipo === "Preventiva" && existePreventivaAberta(fields.equipamento)) {
+      toast("Já existe uma preventiva aberta para este equipamento.", true);
+      return;
+    }
     var btn = $("#fSave", md);
     btn.disabled = true; btn.textContent = "Salvando…";
     var p;
@@ -1330,9 +1399,24 @@ function openManutForm(m) {
       var nid = uid();
       var rec = { id: nid };
       for (var k3 in fields) rec[k3] = fields[k3];
+      /* Tarefas do formulário aberto do plano: o que está na lista na hora
+         de salvar (o usuário pode ter trocado, removido ou adicionado). */
+      var titulos = [];
+      if (Array.isArray(tarefasIniciais)) {
+        md.querySelectorAll(".fTaskInput").forEach(function (inp) {
+          var t = inp.value.trim();
+          if (t) titulos.push(t);
+        });
+      }
       p = api("addManutencao", rec).then(function (res) {
         if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
-        return ensurePreventiva(rec);
+        var chain = Promise.resolve();
+        titulos.forEach(function (titulo) {
+          chain = chain.then(function () {
+            return api("addTask", { id: uid(), "manutenção_id": nid, "título": titulo });
+          });
+        });
+        return chain.then(function () { return ensurePreventiva(rec); });
       });
     }
     p.then(function () {
@@ -1367,7 +1451,7 @@ function openPecaForm(m, peca) {
     "<h2>" + (editando ? "Editar peça utilizada" : "Registrar peça utilizada") + "</h2>" +
     (m || editando ? "" : '<div class="field"><label for="pManut">Manutenção</label><select id="pManut">' + manutOpts + "</select></div>") +
     '<div class="field"><label for="pNome">Peça *</label><input id="pNome" type="text" value="' + esc(peca["peça"]) + '" placeholder="Ex.: Bomba do freio de elevação"></div>' +
-    '<div class="field"><label for="pOrigem">Origem</label><select id="pOrigem">' + origemOpts + "</select></div>" +
+    '<div class="field"><label for="pOrigem">Origem</label><select id="pOrigem">' + origemOpts + '</select></div>' +
     '<div class="field hidden" id="pRmaWrap"><label for="pRma">Número RMA</label><input id="pRma" type="text" value="' + esc(peca.rma) + '"></div>' +
     '<div id="pRetWrap" class="hidden">' +
       '<div class="row2"><div class="field"><label for="pRetDe">Retirado de (equipamento)</label><input id="pRetDe" type="text" value="' + esc(peca.retirado_de) + '" placeholder="Ex.: GT-17"></div>' +
@@ -1626,10 +1710,17 @@ function openWhats(m) {
       lines.push("- " + (p["peça"] || "") + extra);
     });
   }
+  openWhatsModal(lines.join("\n"), "Enviar no WhatsApp");
+}
+
+/* Janela "Editar mensagem" do WhatsApp, compartilhada pelo envio normal e
+   pela solicitação de OS: mostra o texto já preenchido e editável, e só
+   abre o wa.me (com o destinatário escolhido na hora) ao tocar no botão. */
+function openWhatsModal(text, title) {
   var md = openModal(
-    "<h2>Enviar no WhatsApp</h2>" +
+    "<h2>" + esc(title || "Enviar no WhatsApp") + "</h2>" +
     '<p style="color:var(--ink-2);font-size:14.5px;margin-bottom:10px">Confira e edite a mensagem. Ao confirmar, o WhatsApp abre com o texto pronto — você escolhe o destinatário lá.</p>' +
-    '<div class="field"><textarea id="waText" rows="14">' + esc(lines.join("\n")) + "</textarea></div>" +
+    '<div class="field"><textarea id="waText" rows="14">' + esc(text) + "</textarea></div>" +
     '<div class="foot"><button class="btn ghost" id="waCancel">Cancelar</button><button class="btn ok" id="waGo">Abrir no WhatsApp</button></div>'
   );
   $("#waCancel", md).addEventListener("click", closeModal);
@@ -1638,6 +1729,28 @@ function openWhats(m) {
     window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank");
     closeModal();
   });
+}
+
+/* ---------------- Solicitar OS ---------------- */
+/* Monta o texto da solicitação de abertura de OS com os dados da
+   manutenção. A OS em si só é aberta no sistema da empresa — aqui só vai
+   a mensagem pedindo a abertura. Linhas de parada só para Corretiva. */
+function buildSolicitarOSText(m) {
+  var lines = [];
+  lines.push("Solicitação de abertura de Ordem de Serviço");
+  lines.push("Manutenção: " + (m["serviço"] || ""));
+  if (m.equipamento) lines.push("Equipamento: " + m.equipamento);
+  if (m.obra_local) lines.push("Obra/Local: " + m.obra_local);
+  if (m.tipo) lines.push("Tipo: " + m.tipo);
+  lines.push("Data do pedido: " + fmtD(new Date()));
+  if (m.tipo === "Corretiva") {
+    if (m.equipamento_parado) lines.push("Equipamento parado: " + m.equipamento_parado);
+    if (m.equipamento_parado === "Sim" && m.data_parada) lines.push("Parada em: " + fmtDTval(m.data_parada));
+  }
+  return lines.join("\n");
+}
+function openSolicitarOS(m) {
+  openWhatsModal(buildSolicitarOSText(m), "Solicitar OS");
 }
 
 /* ---------------- Boot ---------------- */
