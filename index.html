@@ -156,6 +156,9 @@
   .badge.st-pendente{background:var(--warn-soft);color:var(--warn)}
   .badge.st-andamento{background:var(--info-soft);color:var(--info)}
   .badge.st-concluida{background:var(--ok-soft);color:var(--ok)}
+  .badge.st-aguardando{background:var(--info-soft);color:var(--info)}
+  .badge.st-resolvida{background:var(--surface-2);color:var(--ink-2)}
+  .card.resolvida{opacity:.55}
   .badge.origem{background:var(--surface-2);color:var(--ink-2);text-transform:none;letter-spacing:0;font-size:13px}
   .badge.leitura{background:var(--warn-soft);color:var(--warn);margin-top:3px}
   .badge.atraso{background:var(--danger-soft);color:var(--danger)}
@@ -682,9 +685,51 @@ function viewPecas() {
   }).join("");
   return html;
 }
+/* Status do plano de preventiva: "aguardando" (padrão, quando a planilha
+   ainda não tem a coluna status), "concluida" ou "resolvida". */
+function prevStatus(p) {
+  var s = norm(p.status || "");
+  if (s === "concluida") return "concluida";
+  if (s === "resolvida") return "resolvida";
+  return "aguardando";
+}
+function prevStatusBadge(p) {
+  var st = prevStatus(p);
+  if (st === "concluida") return '<span class="badge st-concluida">Concluída</span>';
+  if (st === "resolvida") return '<span class="badge st-resolvida">Resolvida</span>';
+  return '<span class="badge st-aguardando">Aguardando</span>';
+}
+/* Abrir preventiva: só admin. A ponte cria a manutenção Tipo Preventiva a
+   partir do plano e copia os itens não conferidos como tarefas; recusa se já
+   houver preventiva aberta para o equipamento. Erro vai pro toast, sem criar nada. */
+function abrirPreventivaDoPlano(p) {
+  if (!isAdmin()) return;
+  api("abrirPreventiva", { id: p.id }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Não foi possível abrir a preventiva.");
+    toast("Preventiva aberta na aba Manutenções.");
+    return loadAll(false);
+  }).then(function () {
+    currentTab = "manutencoes";
+    document.querySelectorAll(".tab").forEach(function (t) { t.classList.toggle("active", t.getAttribute("data-tab") === "manutencoes"); });
+    render();
+  }).catch(function (e) { toast(e.message, true); });
+}
+/* Marcar como resolvida: só admin. Mesma assinatura de updatePreventiva usada
+   no formulário de editar preventiva: api("updatePreventiva", { id, fields }). */
+function marcarPreventivaResolvida(p) {
+  if (!isAdmin()) return;
+  api("updatePreventiva", { id: p.id, fields: { status: "resolvida" } }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro ao marcar como resolvida.");
+    toast("Preventiva marcada como resolvida.");
+    return loadAll(false);
+  }).then(function () { if (openPrevId) renderPrevDetail(); }).catch(function (e) { toast(e.message, true); });
+}
 function viewPreventivas() {
+  var ordemStatus = { "aguardando": 0, "concluida": 1, "resolvida": 2 };
   var list = DB.preventivas.slice();
   list.sort(function (a, b) {
+    var sa = ordemStatus[prevStatus(a)], sb = ordemStatus[prevStatus(b)];
+    if (sa !== sb) return sa - sb;
     var da = parseDT(a["próxima_preventiva"]), db = parseDT(b["próxima_preventiva"]);
     if (da && db) return da - db;
     if (da) return -1;
@@ -697,7 +742,7 @@ function viewPreventivas() {
     });
   }
   var html = toolbarHTML("+ Nova", "nova-preventiva");
-  html += '<p class="section-note">Ordenado pela próxima preventiva mais próxima.</p>';
+  html += '<p class="section-note">Aguardando primeiro, pela próxima mais próxima; depois concluídas e resolvidas.</p>';
   if (!list.length) {
     html += '<div class="empty">' + (searchTerm ? "Nada encontrado para essa busca." : "Nenhuma preventiva registrada ainda. Quando uma manutenção preventiva é finalizada, ela entra aqui automaticamente.") + "</div>";
     return html;
@@ -713,17 +758,24 @@ function viewPreventivas() {
     }
     var itens = itensOf(p.id);
     var conf = itens.filter(function (i) { return isDone(i.conferido); }).length;
-    var h = '<div class="card" data-open-prev="' + esc(p.id) + '" role="button" tabindex="0" style="cursor:pointer">';
-    h += '<div class="row1"><div class="svc">' + esc(p.equipamento || "Equipamento") + "</div></div>";
+    var st = prevStatus(p);
+    var h = '<div class="card' + (st === "resolvida" ? " resolvida" : "") + '" data-open-prev="' + esc(p.id) + '" role="button" tabindex="0" style="cursor:pointer">';
+    h += '<div class="row1"><div class="svc">' + esc(p.equipamento || "Equipamento") + "</div>" + prevStatusBadge(p) + "</div>";
     h += '<div class="meta">';
     if (p.obra_local) h += "<span>Obra: <b>" + esc(p.obra_local) + "</b></span>";
     if (p.terminada_em) h += "<span>Realizada: <b>" + fmtDval(p.terminada_em) + "</b></span>";
     if (itens.length) h += "<span>Itens conferidos: <b>" + conf + "/" + itens.length + "</b></span>";
     h += "</div>";
     if (prox) {
-      h += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
+      /* Plano resolvido mostra a data que tinha, sem destaque de urgência. */
+      h += '<div class="next-prev' + (st === "aguardando" && dias !== null && dias <= 7 ? " urgent" : "") + '"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (st === "resolvida" ? "" : (diasTxt ? " · " + diasTxt : "")) + "</span></div>";
     }
-    if (isAdmin()) h += '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn ghost small" data-edit-prev="' + esc(p.id) + '">Editar</button><button class="btn danger small" data-del-prev="' + esc(p.id) + '">Excluir</button></div>';
+    if (isAdmin()) {
+      h += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" data-edit-prev="' + esc(p.id) + '">Editar</button><button class="btn danger small" data-del-prev="' + esc(p.id) + '">Excluir</button>';
+      if (st === "aguardando") h += '<button class="btn primary small" data-abrir-prev="' + esc(p.id) + '">Abrir preventiva</button>';
+      if (st !== "resolvida") h += '<button class="btn ghost small" data-resolver-prev="' + esc(p.id) + '">Marcar como resolvida</button>';
+      h += "</div>";
+    }
     h += "</div>";
     return h;
   }).join("");
@@ -776,6 +828,20 @@ function bindListEvents() {
       ev.stopPropagation();
       var p = prevById(el.getAttribute("data-del-prev"));
       if (p) confirmDeletePreventiva(p);
+    });
+  });
+  c.querySelectorAll("[data-abrir-prev]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = prevById(el.getAttribute("data-abrir-prev"));
+      if (p) abrirPreventivaDoPlano(p);
+    });
+  });
+  c.querySelectorAll("[data-resolver-prev]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = prevById(el.getAttribute("data-resolver-prev"));
+      if (p) marcarPreventivaResolvida(p);
     });
   });
   c.querySelectorAll("[data-action]").forEach(function (el) {
@@ -1080,11 +1146,42 @@ function ensurePreventiva(m) {
   if (m.tipo !== "Preventiva" || !m["finalizada_em"]) return Promise.resolve();
   var fim = parseDT(m["finalizada_em"]);
   if (!fim) return Promise.resolve();
-  var jaExiste = DB.preventivas.some(function (p) {
+  /* Marca o plano "aguardando" mais recente do ciclo anterior deste equipamento
+     como "concluida" (idempotente: só mexe em plano aguardando; se já estiver
+     concluida/resolvida, nada faz; sem plano aguardando, nada faz). Só entram
+     planos com término anterior a este (mesmo ciclo, ±1 min, fica de fora).
+     A ponte também marca server-side no updateManutencao; os dois caminhos
+     são idempotentes. O plano novo do próximo ciclo é criado depois, então
+     nunca é marcado por este passo. Erro aqui não trava o salvamento. */
+  var anterior = null, anteriorT = null;
+  DB.preventivas.forEach(function (p) {
+    if (norm(p.equipamento) !== norm(m.equipamento)) return;
+    if (prevStatus(p) !== "aguardando") return;
     var t = parseDT(p.terminada_em);
-    return norm(p.equipamento) === norm(m.equipamento) && t && Math.abs(t - fim) < 60000;
+    if (!t || t > fim - 60000) return;
+    if (!anteriorT || t > anteriorT) { anterior = p; anteriorT = t; }
   });
-  if (jaExiste) return Promise.resolve();
+  var marcaAnterior = anterior
+    ? api("updatePreventiva", { id: anterior.id, fields: { status: "concluida" } }).catch(function () {})
+    : Promise.resolve();
+  return marcaAnterior.then(function () {
+    var jaExiste = DB.preventivas.some(function (p) {
+      var t = parseDT(p.terminada_em);
+      return norm(p.equipamento) === norm(m.equipamento) && t && Math.abs(t - fim) < 60000;
+    });
+    if (jaExiste) {
+      /* Plano deste ciclo já existe (ex.: salvamento repetido): marca ele
+         como concluído, se ainda estiver aguardando. */
+      var deste = null;
+      DB.preventivas.forEach(function (p) {
+        var t = parseDT(p.terminada_em);
+        if (norm(p.equipamento) === norm(m.equipamento) && t && Math.abs(t - fim) < 60000) deste = p;
+      });
+      if (deste && prevStatus(deste) === "aguardando") {
+        return api("updatePreventiva", { id: deste.id, fields: { status: "concluida" } }).catch(function () {});
+      }
+      return Promise.resolve();
+    }
   var prox = new Date(fim); prox.setDate(prox.getDate() + 30);
   var rec = {
     id: uid(),
@@ -1108,6 +1205,7 @@ function ensurePreventiva(m) {
       });
     });
     return chain;
+    });
   });
 }
 
@@ -1349,7 +1447,8 @@ function renderPrevDetail() {
     else diasTxt = "faltam " + dias + (dias === 1 ? " dia" : " dias");
   }
   var html = '<div class="ov-head">' + backBtnHTML() + "<h2>Preventiva · " + esc(p.equipamento || "") + "</h2></div>";
-  if (prox) html += '<div class="next-prev' + (dias !== null && dias <= 7 ? " urgent" : "") + '" style="margin-bottom:11px"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (diasTxt ? " · " + diasTxt : "") + "</span></div>";
+  html += '<div style="margin-bottom:8px">' + prevStatusBadge(p) + "</div>";
+  if (prox) html += '<div class="next-prev' + (prevStatus(p) === "aguardando" && dias !== null && dias <= 7 ? " urgent" : "") + '" style="margin-bottom:11px"><span>Próxima preventiva</span><span class="d">' + fmtD(prox) + (prevStatus(p) === "resolvida" ? "" : (diasTxt ? " · " + diasTxt : "")) + "</span></div>";
   html += '<div class="panel"><h3>Informações</h3><dl class="kv">';
   if (p.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(p.obra_local) + "</dd>";
   if (p["começou_em"]) html += "<dt>Começou em</dt><dd>" + fmtDTval(p["começou_em"]) + "</dd>";
