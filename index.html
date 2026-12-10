@@ -460,6 +460,22 @@ function pecaById(id) {
   for (var i = 0; i < DB.pecas.length; i++) if (String(DB.pecas[i].id) === String(id)) return DB.pecas[i];
   return null;
 }
+/* Peça retirada já devolvida à origem: a observação traz o marcador
+   "DEVOLVIDA À ORIGEM em <data e hora>". */
+function pecaDevolvida(p) {
+  return norm(p["observação"] || "").indexOf("devolvida a origem") >= 0;
+}
+function devolverPeca(p) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  if (!p || !p.retirado_de) return;
+  api("devolverPecaRetirada", { peca_id: p.id }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro ao devolver.");
+    toast(res.duplicata ? "Peça já devolvida à origem." : "Peça devolvida à origem.");
+    return loadAll(false);
+  }).then(function () {
+    if (openManutId) renderManutDetail(); else render();
+  }).catch(function (e) { toast(e.message, true); });
+}
 /* Gruas: espelho do Controle Operacional que a ponte devolve no list.
    obraDaGrua acha a obra/local da GT digitada (sem acento/maiúscula). */
 function obraDaGrua(gt) {
@@ -680,11 +696,13 @@ function viewPecas() {
       if (p["impede_operação"]) det.push("Impede operação: " + esc(p["impede_operação"]));
     }
     if (p.data) det.push(fmtDval(p.data));
+    if (pecaDevolvida(p)) det.push("Devolvida à origem");
     var h = '<div class="card">';
     h += '<div class="row1"><div class="svc">' + esc(p["peça"] || "Peça") + '</div><span class="badge origem">' + esc(p.origem || "Estoque") + "</span></div>";
     if (m) h += '<div class="prev-line">' + esc(m["serviço"] || "") + (m.equipamento ? " · " + esc(m.equipamento) : "") + "</div>";
     if (det.length) h += '<div class="prev-line">' + det.join(" · ") + "</div>";
     if (p["observação"]) h += '<div class="prev-line">' + esc(p["observação"]) + "</div>";
+    if (p.origem === "Retirado de outro equipamento" && p.retirado_de && !pecaDevolvida(p) && !isVisitante()) h += '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn small" data-devolver-peca="' + esc(p.id) + '">Devolver à origem</button></div>';
     if (isAdmin()) h += '<div style="margin-top:10px;display:flex;gap:8px"><button class="btn ghost small" data-edit-peca="' + esc(p.id) + '">Editar</button><button class="btn danger small" data-del-peca="' + esc(p.id) + '">Excluir</button></div>';
     h += "</div>";
     return h;
@@ -692,17 +710,17 @@ function viewPecas() {
   return html;
 }
 /* ---------------- Manutenção de peças ----------------
-   Acompanha peças retiradas de uma máquina para uso numa corretiva, com
-   retorno à origem quando não forem usadas. Status gravado sem acento:
-   retirada, em_uso, em_manutencao, pronta, utilizada, devolvida. A
-   devolução é manual (só muda o status e grava a data_devolução). */
+   SÓ reparo: acompanha peças que vão para manutenção (em_manutencao →
+   pronta → utilizada) e peças em uso na corretiva (em_uso). A peça
+   retirada que só aguarda uso fica em Peças utilizadas e NÃO entra aqui;
+   a devolução também não: ela é anotada na observação da própria peça
+   (ação devolverPecaRetirada). Status gravado sem acento: em_uso,
+   em_manutencao, pronta, utilizada. */
 var PM_STATUS = [
-  { v: "retirada", label: "Retirada — aguardando uso", cls: "st-pendente" },
   { v: "em_uso", label: "Em uso na corretiva", cls: "st-andamento" },
   { v: "em_manutencao", label: "Em manutenção", cls: "st-planejada" },
   { v: "pronta", label: "Pronta para instalar", cls: "st-concluida" },
-  { v: "utilizada", label: "Utilizada", cls: "st-concluida" },
-  { v: "devolvida", label: "Devolvida à origem", cls: "st-resolvida" }
+  { v: "utilizada", label: "Utilizada", cls: "st-concluida" }
 ];
 function pmStatusInfo(st) {
   var s = norm(st || "");
@@ -779,8 +797,7 @@ function renderPmDetail() {
     html += '<div class="panel"><h3>Mudar status</h3><div class="actions-row">' +
       PM_STATUS.map(function (s) {
         return '<button class="btn small' + (norm(r.status) === s.v ? " primary" : " ghost") + '" data-pm-status="' + s.v + '">' + s.label + "</button>";
-      }).join("") + "</div>" +
-      '<p style="font-size:13.5px;color:var(--ink-3)">"Devolvida à origem" marca a devolução com a data e hora de agora e dá baixa na pendência da máquina de origem automaticamente. Não é criada movimentação de volta no Controle para não abrir pendência indevida na máquina da corretiva; o histórico da devolução fica aqui.</p></div>';
+      }).join("") + "</div></div>";
     html += '<div class="actions-row"><button class="btn small ghost" data-pm-act="edit">Editar</button>';
     if (isAdmin()) html += '<button class="btn danger small" data-pm-act="del">Excluir</button>';
     html += "</div>";
@@ -809,7 +826,7 @@ function setPmStatus(id, status) {
 function openPmForm(pm) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var editando = !!pm;
-  pm = pm || { "peça": "", equipamento_origem: "", equipamento_destino: "", "manutenção_id": "", status: "retirada", data_retirada: "", "data_devolução": "", "responsável": "", "observação": "" };
+  pm = pm || { "peça": "", equipamento_origem: "", equipamento_destino: "", "manutenção_id": "", status: "em_manutencao", data_retirada: "", "data_devolução": "", "responsável": "", "observação": "" };
   var admin = isAdmin();
   var manutOpts = '<option value="">Sem manutenção ligada</option>' + DB.manutencoes.map(function (x) {
     return '<option value="' + esc(x.id) + '"' + (String(pm["manutenção_id"]) === String(x.id) ? " selected" : "") + ">" + esc((x["serviço"] || "Sem serviço") + (x.equipamento ? " · " + x.equipamento : "")) + "</option>";
@@ -1042,6 +1059,13 @@ function bindListEvents() {
       if (p) openPecaForm(null, p);
     });
   });
+  c.querySelectorAll("[data-devolver-peca]").forEach(function (el) {
+    el.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var p = pecaById(el.getAttribute("data-devolver-peca"));
+      if (p) devolverPeca(p);
+    });
+  });
   c.querySelectorAll("[data-edit-prev]").forEach(function (el) {
     el.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -1260,6 +1284,12 @@ function renderManutDetail() {
       if (p) openPecaForm(m, p);
     });
   });
+  ov.querySelectorAll("[data-devolver-peca]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var p = pecaById(b.getAttribute("data-devolver-peca"));
+      if (p) devolverPeca(p);
+    });
+  });
   var addTask = function () {
     var inp = $("#newTaskInput");
     var titulo = inp.value.trim();
@@ -1285,9 +1315,11 @@ function pecaRowHTML(p) {
     if (p["impede_operação"]) det.push("Impede operação: " + esc(p["impede_operação"]));
   }
   if (p.data) det.push(fmtDval(p.data));
+  if (pecaDevolvida(p)) det.push("Devolvida à origem");
   var h = '<div class="peca-row"><div class="p">' + esc(p["peça"] || "Peça") + ' <span class="badge origem">' + esc(p.origem || "Estoque") + "</span></div>";
   if (det.length) h += '<div class="det">' + det.join(" · ") + "</div>";
   if (p["observação"]) h += '<div class="det">' + esc(p["observação"]) + "</div>";
+  if (p.origem === "Retirado de outro equipamento" && p.retirado_de && !pecaDevolvida(p) && !isVisitante()) h += '<div style="margin-top:7px"><button class="btn small" data-devolver-peca="' + esc(p.id) + '">Devolver à origem</button></div>';
   if (isAdmin()) h += '<div style="margin-top:7px"><button class="btn ghost small" data-edit-peca="' + esc(p.id) + '">Editar</button></div>';
   h += "</div>";
   return h;
