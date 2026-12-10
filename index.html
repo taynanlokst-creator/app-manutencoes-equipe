@@ -208,6 +208,8 @@
   .task-txt .t{font-weight:500}
   .task-txt .t.done{text-decoration:line-through;color:var(--ink-3)}
   .task-txt .who{font-size:13px;color:var(--ink-3)}
+  .task-edit{background:none;border:none;color:var(--ink-3);font-size:18px;cursor:pointer;padding:4px 8px;flex:none;line-height:1}
+  .task-edit:hover{color:var(--ink)}
   .add-line{display:flex;gap:8px;margin-top:11px}
   .add-line input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-height:44px;min-width:0}
   .peca-row{padding:10px 0;border-top:1px solid var(--line);font-size:15px}
@@ -299,6 +301,7 @@
     <button class="tab active" data-tab="manutencoes">Manutenções <span class="n" id="nManut">0</span></button>
     <button class="tab" data-tab="concluidas">Concluídas <span class="n" id="nConc">0</span></button>
     <button class="tab" data-tab="pecas">Peças utilizadas <span class="n" id="nPecas">0</span></button>
+    <button class="tab" data-tab="pecasmanutencao">Manutenção de peças <span class="n" id="nPecasManut">0</span></button>
     <button class="tab" data-tab="preventivas">Preventivas <span class="n" id="nPrev">0</span></button>
   </nav>
 
@@ -322,7 +325,7 @@ var STATUS = ["Planejada","Pendente","Em andamento","Concluída"];
 var creds = null;
 try { creds = JSON.parse(localStorage.getItem("manut_equipe_login") || "null"); } catch (e) { creds = null; }
 
-var DB = { manutencoes: [], tarefas: [], pecas: [], preventivas: [], itens: [], gruas: [] };
+var DB = { manutencoes: [], tarefas: [], pecas: [], pecasManutencao: [], preventivas: [], itens: [], gruas: [] };
 var currentTab = "manutencoes";
 var searchTerm = "";
 
@@ -420,6 +423,7 @@ function loadAll(showSpin) {
     DB.manutencoes = res.manutencoes || [];
     DB.tarefas = res.tarefas || [];
     DB.pecas = res.pecas || [];
+    DB.pecasManutencao = res.pecasManutencao || [];
     DB.preventivas = res.preventivas || [];
     DB.itens = res.itens || [];
     DB.gruas = res.gruas || [];
@@ -574,6 +578,7 @@ function counts() {
   $("#nManut").textContent = abertas.length;
   $("#nConc").textContent = conc.length;
   $("#nPecas").textContent = DB.pecas.length;
+  $("#nPecasManut").textContent = DB.pecasManutencao.length;
   $("#nPrev").textContent = DB.preventivas.length;
 }
 function render() {
@@ -582,6 +587,7 @@ function render() {
   if (currentTab === "manutencoes") c.innerHTML = viewManutencoes(false);
   else if (currentTab === "concluidas") c.innerHTML = viewManutencoes(true);
   else if (currentTab === "pecas") c.innerHTML = viewPecas();
+  else if (currentTab === "pecasmanutencao") c.innerHTML = viewPecasManutencao();
   else if (currentTab === "preventivas") c.innerHTML = viewPreventivas();
   bindListEvents();
 }
@@ -610,7 +616,7 @@ function manutCard(m) {
   if (m.equipamento) html += "<span>Equipamento: <b>" + esc(m.equipamento) + "</b></span>";
   if (m.obra_local) html += "<span>Obra: <b>" + esc(m.obra_local) + "</b></span>";
   if (m.data_prevista) html += "<span>Prevista: <b>" + fmtDval(m.data_prevista) + "</b></span>";
-  if (tasks.length) html += "<span>Tarefas: <b>" + done + "/" + tasks.length + "</b></span>";
+  if (tasks.length) html += "<span>Tarefas e pendências: <b>" + done + "/" + tasks.length + "</b></span>";
   html += "</div></button>";
   return html;
 }
@@ -684,6 +690,201 @@ function viewPecas() {
     return h;
   }).join("");
   return html;
+}
+/* ---------------- Manutenção de peças ----------------
+   Acompanha peças retiradas de uma máquina para uso numa corretiva, com
+   retorno à origem quando não forem usadas. Status gravado sem acento:
+   retirada, em_uso, em_manutencao, pronta, utilizada, devolvida. A
+   devolução é manual (só muda o status e grava a data_devolução). */
+var PM_STATUS = [
+  { v: "retirada", label: "Retirada — aguardando uso", cls: "st-pendente" },
+  { v: "em_uso", label: "Em uso na corretiva", cls: "st-andamento" },
+  { v: "em_manutencao", label: "Em manutenção", cls: "st-planejada" },
+  { v: "pronta", label: "Pronta para instalar", cls: "st-concluida" },
+  { v: "utilizada", label: "Utilizada", cls: "st-concluida" },
+  { v: "devolvida", label: "Devolvida à origem", cls: "st-resolvida" }
+];
+function pmStatusInfo(st) {
+  var s = norm(st || "");
+  for (var i = 0; i < PM_STATUS.length; i++) if (PM_STATUS[i].v === s) return PM_STATUS[i];
+  return PM_STATUS[0];
+}
+function pmById(id) {
+  for (var i = 0; i < DB.pecasManutencao.length; i++) if (String(DB.pecasManutencao[i].id) === String(id)) return DB.pecasManutencao[i];
+  return null;
+}
+var pmStatusFilter = "";
+var openPmId = null;
+function viewPecasManutencao() {
+  var list = DB.pecasManutencao.slice();
+  if (pmStatusFilter) list = list.filter(function (r) { return norm(r.status) === pmStatusFilter; });
+  if (searchTerm) {
+    list = list.filter(function (r) {
+      var hay = norm((r["peça"] || "") + " " + (r.equipamento_origem || "") + " " + (r.equipamento_destino || "") + " " + (r["responsável"] || ""));
+      return hay.indexOf(norm(searchTerm)) >= 0;
+    });
+  }
+  list.sort(function (a, b) {
+    var da = parseDT(a.data_retirada), db = parseDT(b.data_retirada);
+    if (da && db) return db - da;
+    return 0;
+  });
+  var html = toolbarHTML("+ Nova", "nova-peca-manutencao");
+  html += '<div class="toolbar" style="margin-top:-4px"><select id="pmStatusFilter" style="flex:1"><option value="">Todos os status</option>' +
+    PM_STATUS.map(function (s) { return '<option value="' + s.v + '"' + (pmStatusFilter === s.v ? " selected" : "") + ">" + s.label + "</option>"; }).join("") +
+    "</select></div>";
+  if (!list.length) {
+    html += '<div class="empty">Nenhuma peça em manutenção de peças' + ((pmStatusFilter || searchTerm) ? " para esse filtro." : " ainda.") + "</div>";
+    return html;
+  }
+  html += list.map(function (r) {
+    var info = pmStatusInfo(r.status);
+    var det = [];
+    if (r.equipamento_origem) det.push("Origem: " + esc(r.equipamento_origem));
+    if (r.equipamento_destino) det.push("Destino: " + esc(r.equipamento_destino));
+    if (r.data_retirada) det.push("Retirada em " + fmtDval(r.data_retirada));
+    if (r["data_devolução"]) det.push("Devolvida em " + fmtDval(r["data_devolução"]));
+    var h = '<button class="card" data-open-pm="' + esc(r.id) + '">';
+    h += '<div class="row1"><div class="svc">' + esc(r["peça"] || "Peça") + '</div><span class="badge ' + info.cls + '">' + info.label + "</span></div>";
+    if (det.length) h += '<div class="prev-line">' + det.join(" · ") + "</div>";
+    if (r["observação"]) h += '<div class="prev-line">' + esc(r["observação"]) + "</div>";
+    h += "</button>";
+    return h;
+  }).join("");
+  return html;
+}
+function openPmDetail(id) {
+  openPmId = id;
+  renderPmDetail();
+}
+function renderPmDetail() {
+  var r = pmById(openPmId);
+  if (!r) { closeOverlay(); return; }
+  var info = pmStatusInfo(r.status);
+  var m = r["manutenção_id"] ? manutById(r["manutenção_id"]) : null;
+  var ro = isVisitante();
+  var html = '<div class="ov-head">' + backBtnHTML() + "<h2>" + esc(r["peça"] || "Peça") + '</h2><span class="badge ' + info.cls + '">' + info.label + "</span></div>";
+  if (ro) html += '<div style="margin-bottom:11px"><span class="badge leitura">Somente leitura</span></div>';
+  html += '<div class="panel"><h3>Informações</h3><dl class="kv">';
+  if (r.equipamento_origem) html += "<dt>Retirada de</dt><dd>" + esc(r.equipamento_origem) + "</dd>";
+  if (r.equipamento_destino) html += "<dt>Destino</dt><dd>" + esc(r.equipamento_destino) + "</dd>";
+  if (m) html += "<dt>Manutenção</dt><dd>" + esc(m["serviço"] || "") + (m.equipamento ? " · " + esc(m.equipamento) : "") + "</dd>";
+  html += "<dt>Status</dt><dd>" + info.label + "</dd>";
+  if (r.data_retirada) html += "<dt>Retirada em</dt><dd>" + fmtDTval(r.data_retirada) + "</dd>";
+  if (r["data_devolução"]) html += "<dt>Devolvida em</dt><dd>" + fmtDTval(r["data_devolução"]) + "</dd>";
+  if (r["responsável"]) html += "<dt>Responsável</dt><dd>" + esc(r["responsável"]) + "</dd>";
+  if (r["observação"]) html += "<dt>Observação</dt><dd>" + esc(r["observação"]) + "</dd>";
+  html += "</dl></div>";
+  if (!ro) {
+    html += '<div class="panel"><h3>Mudar status</h3><div class="actions-row">' +
+      PM_STATUS.map(function (s) {
+        return '<button class="btn small' + (norm(r.status) === s.v ? " primary" : " ghost") + '" data-pm-status="' + s.v + '">' + s.label + "</button>";
+      }).join("") + "</div>" +
+      '<p style="font-size:13.5px;color:var(--ink-3)">"Devolvida à origem" marca a devolução com a data e hora de agora e dá baixa na pendência da máquina de origem automaticamente. Não é criada movimentação de volta no Controle para não abrir pendência indevida na máquina da corretiva; o histórico da devolução fica aqui.</p></div>';
+    html += '<div class="actions-row"><button class="btn small ghost" data-pm-act="edit">Editar</button>';
+    if (isAdmin()) html += '<button class="btn danger small" data-pm-act="del">Excluir</button>';
+    html += "</div>";
+  }
+  var ov = openOverlay(html);
+  ov.querySelector("[data-close-overlay]").addEventListener("click", function () { openPmId = null; closeOverlay(); });
+  ov.querySelectorAll("[data-pm-status]").forEach(function (b) {
+    b.addEventListener("click", function () { setPmStatus(r.id, b.getAttribute("data-pm-status")); });
+  });
+  ov.querySelectorAll("[data-pm-act]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var a = b.getAttribute("data-pm-act");
+      if (a === "edit") openPmForm(r);
+      else if (a === "del") confirmDeletePm(r);
+    });
+  });
+}
+function setPmStatus(id, status) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  api("updatePecaManutencao", { id: id, fields: { status: status } }).then(function (res) {
+    if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+    toast("Status atualizado: " + pmStatusInfo(status).label + ".");
+    return loadAll(false);
+  }).then(function () { renderPmDetail(); }).catch(function (e) { toast(e.message, true); });
+}
+function openPmForm(pm) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  var editando = !!pm;
+  pm = pm || { "peça": "", equipamento_origem: "", equipamento_destino: "", "manutenção_id": "", status: "retirada", data_retirada: "", "data_devolução": "", "responsável": "", "observação": "" };
+  var admin = isAdmin();
+  var manutOpts = '<option value="">Sem manutenção ligada</option>' + DB.manutencoes.map(function (x) {
+    return '<option value="' + esc(x.id) + '"' + (String(pm["manutenção_id"]) === String(x.id) ? " selected" : "") + ">" + esc((x["serviço"] || "Sem serviço") + (x.equipamento ? " · " + x.equipamento : "")) + "</option>";
+  }).join("");
+  var stOpts = PM_STATUS.map(function (s) {
+    return '<option value="' + s.v + '"' + (norm(pm.status) === s.v ? " selected" : "") + ">" + s.label + "</option>";
+  }).join("");
+  /* Campos de origem só o admin edita DEPOIS de criado; na criação qualquer
+     usuário logado preenche tudo (a ponte é quem trava a edição no servidor). */
+  var dis = (editando && !admin) ? " disabled" : "";
+  var md = openModal(
+    "<h2>" + (editando ? "Editar peça em manutenção" : "Nova peça em manutenção") + "</h2>" +
+    '<div class="field"><label for="pmPeca">Peça *</label><input id="pmPeca" type="text" value="' + esc(pm["peça"]) + '" placeholder="Ex.: Bomba do freio de elevação"' + dis + '></div>' +
+    '<div class="row2"><div class="field"><label for="pmOrigem">Retirada de (origem)</label><input id="pmOrigem" type="text" list="gruasList" value="' + esc(pm.equipamento_origem) + '" placeholder="Ex.: GT-35">' + gruasDatalistHTML() + '</div>' +
+    '<div class="field"><label for="pmDestino">Destino</label><input id="pmDestino" type="text" list="gruasList" value="' + esc(pm.equipamento_destino) + '" placeholder="Ex.: GT-33"></div></div>' +
+    '<div class="field"><label for="pmManut">Manutenção ligada</label><select id="pmManut"' + dis + '>' + manutOpts + "</select></div>" +
+    '<div class="row2"><div class="field"><label for="pmStatus">Status</label><select id="pmStatus">' + stOpts + '</select></div>' +
+    '<div class="field"><label for="pmResp">Responsável</label><input id="pmResp" type="text" value="' + esc(pm["responsável"]) + '"></div></div>' +
+    '<div class="row2"><div class="field"><label for="pmRet">Retirada em</label><input id="pmRet" type="datetime-local" value="' + toDTInput(parseDT(pm.data_retirada)) + '"' + dis + '></div>' +
+    '<div class="field"><label for="pmDev">Devolvida em</label><input id="pmDev" type="datetime-local" value="' + toDTInput(parseDT(pm["data_devolução"])) + '"></div></div>' +
+    '<div class="field"><label for="pmObs">Observação</label><textarea id="pmObs" rows="3" placeholder="Ex.: peça testada, aguardando instalar na GT-33…">' + esc(pm["observação"] || "") + '</textarea></div>' +
+    '<div class="foot"><button class="btn ghost" id="pmCancel">Cancelar</button><button class="btn primary" id="pmSave">' + (editando ? "Salvar" : "Criar") + "</button></div>"
+  );
+  $("#pmCancel", md).addEventListener("click", closeModal);
+  $("#pmSave", md).addEventListener("click", function () {
+    var fields = {
+      "peça": $("#pmPeca", md).value.trim(),
+      equipamento_origem: $("#pmOrigem", md).value.trim(),
+      equipamento_destino: $("#pmDestino", md).value.trim(),
+      "manutenção_id": $("#pmManut", md).value,
+      status: $("#pmStatus", md).value,
+      "responsável": $("#pmResp", md).value.trim(),
+      data_retirada: fromInput($("#pmRet", md).value, true),
+      "data_devolução": fromInput($("#pmDev", md).value, true),
+      "observação": $("#pmObs", md).value.trim()
+    };
+    if (!fields["peça"]) { toast("Informe a peça.", true); return; }
+    var btn = $("#pmSave", md);
+    btn.disabled = true; btn.textContent = "Salvando…";
+    var p;
+    if (editando) {
+      p = api("updatePecaManutencao", { id: pm.id, fields: fields });
+    } else {
+      var rec = { id: uid(), peca_id: "" };
+      for (var k in fields) rec[k] = fields[k];
+      if (!rec.data_retirada) rec.data_retirada = nowStr();
+      p = api("addPecaManutencao", rec);
+    }
+    p.then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      closeModal();
+      toast(editando ? "Registro atualizado." : "Peça registrada em manutenção de peças.");
+      return loadAll(false);
+    }).then(function () {
+      if (editando && openPmId) renderPmDetail();
+    }).catch(function (e) {
+      toast(e.message, true);
+      btn.disabled = false; btn.textContent = editando ? "Salvar" : "Criar";
+    });
+  });
+}
+function confirmDeletePm(r) {
+  var md = openModal("<h2>Excluir registro?</h2>" +
+    '<p style="color:var(--ink-2);margin-bottom:6px">“' + esc(r["peça"] || "") + '” sai da aba Manutenção de peças. A peça utilizada original (se houver) não é apagada.</p>' +
+    '<div class="foot"><button class="btn ghost" id="pmDelCancel">Cancelar</button><button class="btn danger" id="pmDelOk" style="background:var(--danger);color:#fff">Excluir</button></div>');
+  $("#pmDelCancel", md).addEventListener("click", closeModal);
+  $("#pmDelOk", md).addEventListener("click", function () {
+    api("deletePecaManutencao", { id: r.id }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao excluir.");
+      closeModal();
+      openPmId = null; closeOverlay();
+      toast("Registro excluído.");
+      return loadAll(false);
+    }).catch(function (e) { toast(e.message, true); });
+  });
 }
 /* Status do plano de preventiva: "aguardando" (padrão, quando a planilha
    ainda não tem a coluna status), "concluida" ou "resolvida". */
@@ -822,6 +1023,11 @@ function bindListEvents() {
       if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openPrevDetail(el.getAttribute("data-open-prev")); }
     });
   });
+  c.querySelectorAll("[data-open-pm]").forEach(function (el) {
+    el.addEventListener("click", function () { openPmDetail(el.getAttribute("data-open-pm")); });
+  });
+  var pmF = $("#pmStatusFilter");
+  if (pmF) pmF.addEventListener("change", function () { pmStatusFilter = pmF.value; render(); });
   c.querySelectorAll("[data-del-peca]").forEach(function (el) {
     el.addEventListener("click", function (ev) {
       ev.stopPropagation();
@@ -869,6 +1075,7 @@ function bindListEvents() {
       var a = el.getAttribute("data-action");
       if (a === "nova-manutencao") openManutForm(null);
       else if (a === "nova-peca") openPecaForm(null);
+      else if (a === "nova-peca-manutencao") openPmForm(null);
       else if (a === "nova-preventiva") openPrevForm();
     });
   });
@@ -934,6 +1141,7 @@ function renderManutDetail() {
   if (m.equipamento) html += "<dt>Equipamento</dt><dd>" + esc(m.equipamento) + "</dd>";
   if (m.obra_local) html += "<dt>Obra/Local</dt><dd>" + esc(m.obra_local) + "</dd>";
   if (m["responsáveis"]) html += "<dt>Responsáveis</dt><dd>" + esc(m["responsáveis"]) + "</dd>";
+  if (m["observação"]) html += "<dt>Observação</dt><dd>" + esc(m["observação"]) + "</dd>";
   if (m.data_prevista) html += "<dt>Data prevista</dt><dd>" + fmtDval(m.data_prevista) + "</dd>";
   if (m.equipamento_parado) {
     html += "<dt>Equipamento parado</dt><dd>" + esc(m.equipamento_parado) + "</dd>";
@@ -948,11 +1156,12 @@ function renderManutDetail() {
     '<div class="field"><label for="execOS">Nº da OS</label><input id="execOS" type="text" value="' + esc(m["número_os"] || "") + '" placeholder="Nº gerado no sistema da empresa"' + (ro ? " disabled" : "") + '></div>' +
     '<div class="field"><label for="execInicio">Começou em</label><input id="execInicio" type="datetime-local" value="' + toDTInput(parseDT(m["começou_em"])) + '"' + (ro ? " disabled" : "") + '></div>' +
     '<div class="field"><label for="execFim">Finalizada em</label><input id="execFim" type="datetime-local" value="' + toDTInput(parseDT(m["finalizada_em"])) + '"' + (ro ? " disabled" : "") + '></div>' +
+    '<div class="field"><label for="execObs">O que foi feito</label><textarea id="execObs" rows="3" placeholder="Descreva o que foi feito na manutenção…" ' + (ro ? " disabled" : "") + '>' + esc(m["observação"] || "") + '</textarea></div>' +
     '<p style="font-size:14.5px;color:var(--ink-2);margin-bottom:12px">Tempo total: <b id="execTempo">' + esc(tt || "—") + "</b></p>" +
     (ro ? "" : '<button class="btn primary" id="execSave">Salvar</button>') + '</div>';
 
-  /* Tasks */
-  html += '<div class="panel"><h3>Tarefas (' + tasks.filter(function (t) { return isDone(t.feita); }).length + "/" + tasks.length + ")</h3>";
+  /* Tarefas e pendências */
+  html += '<div class="panel"><h3>Tarefas e pendências (' + tasks.filter(function (t) { return isDone(t.feita); }).length + "/" + tasks.length + ")</h3>";
   if (!tasks.length) html += '<p style="color:var(--ink-3);font-size:14.5px">' + (ro ? "Nenhuma tarefa nesta manutenção." : "Nenhuma tarefa ainda. Adicione abaixo — a lista é compartilhada com toda a equipe.") + "</p>";
   tasks.forEach(function (t) {
     var done = isDone(t.feita);
@@ -962,7 +1171,8 @@ function renderManutDetail() {
     html += '<div class="task-row">' + check +
       '<div class="task-txt"><div class="t' + (done ? " done" : "") + '">' + esc(t["título"]) + "</div>" +
       (done && t.quem_fez ? '<div class="who">Feita por ' + esc(t.quem_fez) + (t.feito_em ? " · " + fmtDTval(t.feito_em) : "") + "</div>" : "") +
-      "</div></div>";
+      "</div>" +
+      (ro ? "" : '<button class="task-edit" data-edit-task="' + esc(t.id) + '" aria-label="Editar tarefa">✎</button>') + "</div>";
   });
   if (!ro) html += '<div class="add-line"><input type="text" id="newTaskInput" placeholder="Nova tarefa…"><button class="btn primary" id="addTaskBtn">Adicionar</button></div>';
   html += "</div>";
@@ -1020,7 +1230,8 @@ function renderManutDetail() {
     var fields = {
       "número_os": ov.querySelector("#execOS").value.trim(),
       "começou_em": fromInput(execIni.value, true),
-      "finalizada_em": fromInput(execFim.value, true)
+      "finalizada_em": fromInput(execFim.value, true),
+      "observação": ov.querySelector("#execObs").value.trim()
     };
     btn.disabled = true; btn.textContent = "Salvando…";
     api("updateExecucao", { id: m.id, fields: fields }).then(function (res) {
@@ -1039,6 +1250,9 @@ function renderManutDetail() {
   });
   ov.querySelectorAll("[data-task]").forEach(function (b) {
     b.addEventListener("click", function () { toggleTask(b.getAttribute("data-task")); });
+  });
+  ov.querySelectorAll("[data-edit-task]").forEach(function (b) {
+    b.addEventListener("click", function () { editTaskInline(b.getAttribute("data-edit-task")); });
   });
   ov.querySelectorAll("[data-edit-peca]").forEach(function (b) {
     b.addEventListener("click", function () {
@@ -1077,6 +1291,38 @@ function pecaRowHTML(p) {
   if (isAdmin()) h += '<div style="margin-top:7px"><button class="btn ghost small" data-edit-peca="' + esc(p.id) + '">Editar</button></div>';
   h += "</div>";
   return h;
+}
+/* Edição inline do título da tarefa (lápis em cada linha). Qualquer usuário
+   logado pode editar; a ponte (ação updateTask) só bloqueia o Visitante. */
+function editTaskInline(taskId) {
+  if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
+  var t = null;
+  for (var i = 0; i < DB.tarefas.length; i++) if (String(DB.tarefas[i].id) === String(taskId)) t = DB.tarefas[i];
+  if (!t) return;
+  var ov = $(".overlay");
+  if (!ov) return;
+  var btn = ov.querySelector('[data-edit-task="' + taskId + '"]');
+  if (!btn) return;
+  var row = btn.closest(".task-row");
+  var txt = row ? row.querySelector(".task-txt .t") : null;
+  if (!txt) return;
+  txt.innerHTML = '<input type="text" id="editTaskInput" value="' + esc(t["título"] || "") + '" style="width:100%">' +
+    '<div style="margin-top:6px;display:flex;gap:8px"><button class="btn primary small" id="editTaskSave">Salvar</button><button class="btn ghost small" id="editTaskCancel">Cancelar</button></div>';
+  var inp = txt.querySelector("#editTaskInput");
+  inp.focus();
+  try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {}
+  txt.querySelector("#editTaskCancel").addEventListener("click", function () { renderManutDetail(); });
+  var save = function () {
+    var titulo = inp.value.trim();
+    if (!titulo) { toast("Informe o título da tarefa.", true); return; }
+    api("updateTask", { id: t.id, titulo: titulo }).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "Erro ao salvar.");
+      toast("Tarefa atualizada.");
+      return loadAll(false);
+    }).then(function () { renderManutDetail(); }).catch(function (e) { toast(e.message, true); });
+  };
+  txt.querySelector("#editTaskSave").addEventListener("click", save);
+  inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); save(); } });
 }
 function toggleTask(taskId) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
@@ -1294,14 +1540,14 @@ function wireRespField(md, chipsId) {
 function openManutForm(m, tarefasIniciais, doPlano) {
   if (isVisitante()) { toast("Somente leitura: o visitante não pode alterar dados.", true); return; }
   var editando = !!m && !doPlano;
-  m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "", equipamento_parado: "", data_parada: "" };
+  m = m || { "serviço": "", tipo: "Corretiva", status: "Pendente", equipamento: "", obra_local: "", "responsáveis": "", data_prevista: "", "começou_em": "", "finalizada_em": "", "número_os": "", equipamento_parado: "", data_parada: "", "observação": "" };
   var respSel = (m["responsáveis"] || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
   var tipoOpts = TIPOS.map(function (t) { return '<option value="' + t + '"' + (m.tipo === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
   var stOpts = STATUS.map(function (t) { return '<option value="' + t + '"' + (m.status === t ? " selected" : "") + ">" + t + "</option>"; }).join("");
   var tarefasHTML = "";
   if (Array.isArray(tarefasIniciais)) {
     tarefasHTML =
-      '<div class="field"><label>Tarefas</label><div id="fTarefasList">' +
+      '<div class="field"><label>Tarefas e pendências</label><div id="fTarefasList">' +
       tarefasIniciais.map(function (t) {
         return '<div class="add-line" style="margin-top:0;margin-bottom:8px"><input type="text" class="fTaskInput" value="' + esc(t) + '"><button type="button" class="btn ghost small fDelTask">Remover</button></div>';
       }).join("") +
@@ -1316,6 +1562,7 @@ function openManutForm(m, tarefasIniciais, doPlano) {
     '<div class="field"><label for="fObra">Obra / Local</label><input id="fObra" type="text" value="' + esc(m.obra_local) + '"></div></div>' +
     '<div class="field"><label>Responsáveis</label><div class="chips" id="fResp">' + respChipsHTML(respSel) + "</div>" + respAddLineHTML() + "</div>" +
     '<div class="field"><label for="fPrevista">Data prevista</label><input id="fPrevista" type="date" value="' + toDateInput(parseDT(m.data_prevista)) + '"></div>' +
+    '<div class="field"><label for="fObs">Observação — o que foi feito</label><textarea id="fObs" rows="3" placeholder="Descreva o que foi feito na manutenção…">' + esc(m["observação"] || "") + '</textarea></div>' +
     tarefasHTML +
     '<div id="fCorretivaWrap" class="' + (m.tipo === "Corretiva" ? "" : "hidden") + '">' +
     '<div class="field"><label for="fParado">Equipamento parado?</label><select id="fParado"><option value="Não"' + (m.equipamento_parado !== "Sim" ? " selected" : "") + '>Não</option><option value="Sim"' + (m.equipamento_parado === "Sim" ? " selected" : "") + '>Sim</option></select></div>' +
@@ -1371,7 +1618,8 @@ function openManutForm(m, tarefasIniciais, doPlano) {
       equipamento: $("#fEquip", md).value.trim(),
       obra_local: $("#fObra", md).value.trim(),
       "responsáveis": resp.join(", "),
-      data_prevista: fromInput($("#fPrevista", md).value, false)
+      data_prevista: fromInput($("#fPrevista", md).value, false),
+      "observação": $("#fObs", md).value.trim()
     };
     /* Só corretiva envia equipamento_parado / data_parada; a data só vai quando
        a resposta é Sim (formato dd/MM/yyyy HH:mm, igual a começou_em). */
@@ -1696,7 +1944,7 @@ function openWhats(m) {
   if (tt) lines.push("Tempo total: " + tt);
   if (tasks.length) {
     lines.push("");
-    lines.push(m.tipo === "Preventiva" ? "*Serviço pendente da ultima preventiva a ser executado:*" : "*Tarefas:*");
+    lines.push(m.tipo === "Preventiva" ? "*Serviço pendente da ultima preventiva a ser executado:*" : "*Tarefas e pendências:*");
     tasks.forEach(function (t, i) {
       lines.push((i + 1) + ". " + (isDone(t.feita) ? "✔ " : "▢ ") + t["título"] + (isDone(t.feita) && t.quem_fez ? " (feita por " + t.quem_fez + ")" : ""));
     });
